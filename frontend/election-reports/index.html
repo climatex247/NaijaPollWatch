@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Election Reports | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .report-wrap{max-width:900px;margin:30px auto;padding:18px}
+    .report-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:22px;margin-bottom:20px}
+    .report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .report-field label{display:block;font-weight:600;margin:12px 0 6px}
+    .report-field input,.report-field select,.report-field textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+    .report-field textarea{min-height:120px;resize:vertical}
+    .report-button{padding:11px 17px;border:0;border-radius:8px;background:#0757a5;color:#fff;font-weight:700;cursor:pointer}
+    .report-button:disabled{opacity:.6;cursor:wait}
+    .report-secondary{background:#e8eef6;color:#123}
+    .report-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    .report-notice{display:none;padding:12px;border-radius:8px;margin:12px 0}
+    .report-notice.success{display:block;background:#dcfce7;color:#166534}
+    .report-notice.error{display:block;background:#fee2e2;color:#991b1b}
+    .report-item{padding:16px 0;border-top:1px solid #e5e7eb}
+    .report-item:first-child{border-top:0}
+    .report-meta{display:flex;gap:9px;flex-wrap:wrap;color:#64748b;font-size:.88rem}
+    .report-status{display:inline-block;padding:4px 9px;border-radius:20px;background:#e0f2fe;color:#075985}
+    .report-description{white-space:pre-wrap;overflow-wrap:anywhere}
+    .report-gps{font-size:.9rem;color:#475569;margin-top:10px}
+    .report-muted{color:#64748b}
+    @media(max-width:600px){.report-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="report-wrap">
+    <header>
+      <h1>Election Incident Reports</h1>
+      <p>Report election-related incidents and concerns. Provide accurate information and only submit reports you believe to be genuine.</p>
+    </header>
+
+    <div id="reportNotice" class="report-notice" role="status"></div>
+
+    <section class="report-card">
+      <h2>Submit an election report</h2>
+
+      <form id="electionReportForm">
+        <div class="report-grid">
+          <div class="report-field">
+            <label for="electionType">Election</label>
+            <select id="electionType" required>
+              <option value="">Select election</option>
+              <option value="Presidential">Presidential</option>
+              <option value="Governorship">Governorship</option>
+              <option value="National Assembly">National Assembly</option>
+              <option value="State Assembly">State Assembly</option>
+              <option value="Local Government">Local Government</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="report-field">
+            <label for="electionDate">Date of incident</label>
+            <input id="electionDate" type="date" required>
+          </div>
+
+          <div class="report-field">
+            <label for="reportCategory">Incident category</label>
+            <select id="reportCategory" required>
+              <option value="">Select category</option>
+              <option value="Vote buying">Vote buying</option>
+              <option value="Intimidation">Voter intimidation</option>
+              <option value="Violence">Violence</option>
+              <option value="Ballot irregularity">Ballot irregularity</option>
+              <option value="Accreditation issue">Accreditation issue</option>
+              <option value="Polling delay">Polling delay</option>
+              <option value="Result irregularity">Result irregularity</option>
+              <option value="Disinformation">Election disinformation</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="report-field">
+            <label for="reportState">State</label>
+            <input id="reportState" maxlength="100" placeholder="State" required>
+          </div>
+
+          <div class="report-field">
+            <label for="reportLga">Local Government Area</label>
+            <input id="reportLga" maxlength="120" placeholder="LGA">
+          </div>
+
+          <div class="report-field">
+            <label for="reportWard">Ward</label>
+            <input id="reportWard" maxlength="120" placeholder="Ward">
+          </div>
+
+          <div class="report-field">
+            <label for="pollingUnit">Polling unit</label>
+            <input id="pollingUnit" maxlength="160" placeholder="Polling unit name or number">
+          </div>
+
+          <div class="report-field">
+            <label for="evidenceUrl">Evidence link (optional)</label>
+            <input id="evidenceUrl" type="url" maxlength="1000" placeholder="https://...">
+          </div>
+        </div>
+
+        <div class="report-field">
+          <label for="reportDescription">Describe what happened</label>
+          <textarea id="reportDescription" maxlength="5000"
+            placeholder="Explain what happened, where it happened, and when. Avoid speculation." required></textarea>
+        </div>
+
+        <input id="reportLatitude" type="hidden">
+        <input id="reportLongitude" type="hidden">
+
+        <div class="report-actions">
+          <button id="captureGps" class="report-button report-secondary" type="button">
+            Capture my GPS location
+          </button>
+          <button id="submitReport" class="report-button" type="submit">
+            Submit report
+          </button>
+        </div>
+
+        <p id="gpsStatus" class="report-gps" aria-live="polite">
+          GPS location has not been captured. You can still submit a report without GPS.
+        </p>
+      </form>
+    </section>
+
+    <section class="report-card">
+      <h2>My submitted reports</h2>
+      <div id="reportHistory" aria-live="polite">
+        <p class="report-muted">Loading your reports...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/npw-gps.js"></script>
+  <script src="/assets/js/election-reports.js"></script>
+</body>
+</html>

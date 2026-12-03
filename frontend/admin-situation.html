@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>National Election Situation | Naija Poll Watch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f9;color:#172033;font-family:Arial,sans-serif}
+header{background:#092d55;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header h1{font-size:21px;margin:0}
+header p{margin:6px 0 0;color:#c8d9eb;font-size:13px}
+main{max-width:1400px;margin:25px auto;padding:0 18px}
+h2{font-size:19px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px}
+.card{background:white;padding:19px;border-radius:12px;box-shadow:0 3px 12px #1720330d}
+.card span{display:block;color:#65738a;font-size:13px}
+.card strong{display:block;font-size:29px;margin-top:10px;color:#123c68}
+.panel{background:white;margin-top:22px;padding:20px;border-radius:12px;box-shadow:0 3px 12px #1720330d}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+input,select,button{padding:11px;border:1px solid #d5dce6;border-radius:7px;font-size:14px}
+button{background:#0c477e;color:white;border:0;cursor:pointer}
+button:hover{background:#07335c}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:700px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e8edf3;font-size:13px}
+th{background:#f5f8fc;color:#40536c}
+.muted{color:#718096;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.bar-row{margin:12px 0}
+.bar-label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}
+.bar{height:9px;background:#e8eef5;border-radius:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:#16845d;border-radius:10px}
+#error{color:#b42318}
+</style>
+</head>
+<body>
+<header>
+ <div>
+  <h1>Naija Poll Watch</h1>
+  <p>National Election Situation Dashboard</p>
+ </div>
+ <div>National Monitoring Centre</div>
+</header>
+
+<main>
+ <h2>National Overview</h2>
+ <p class="muted">Combined monitoring of submitted election incidents and polling-unit observations.</p>
+
+ <div class="cards">
+  <div class="card"><span>Total Reports</span><strong id="total">—</strong></div>
+  <div class="card"><span>Election Incidents</span><strong id="incidents">—</strong></div>
+  <div class="card"><span>Polling Observations</span><strong id="observations">—</strong></div>
+  <div class="card"><span>Incidents Under Review</span><strong id="review">—</strong></div>
+  <div class="card"><span>Verified Incidents</span><strong id="verified">—</strong></div>
+  <div class="card"><span>Critical Incidents</span><strong id="critical">—</strong></div>
+ </div>
+
+ <div class="panel">
+  <h2>Report Distribution</h2>
+  <div class="grid">
+   <div>
+    <h3>Incident Categories</h3>
+    <div id="incidentTypes" class="muted">Loading...</div>
+   </div>
+   <div>
+    <h3>Observation Categories</h3>
+    <div id="observationTypes" class="muted">Loading...</div>
+   </div>
+  </div>
+ </div>
+
+ <div class="panel">
+  
+<div class="panel">
+  <h2>State-by-State Intelligence</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>State</th>
+          <th>Total Reports</th>
+          <th>Incidents</th>
+          <th>Observations</th>
+          <th>Serious</th>
+          <th>Critical</th>
+          <th>Awaiting Review</th>
+          <th>Verified</th>
+        </tr>
+      </thead>
+      <tbody id="stateIntelligence">
+        <tr><td colspan="8">Loading state intelligence...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Critical Incident Alerts</h2>
+  <div class="cards">
+    <div class="card"><span>Critical</span><strong id="criticalCount">0</strong></div>
+    <div class="card"><span>High Severity</span><strong id="highSeverityCount">0</strong></div>
+    <div class="card"><span>Active Serious Incidents</span><strong id="activeSeriousCount">0</strong></div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Severity</th>
+          <th>Incident</th>
+          <th>State</th>
+          <th>LGA</th>
+          <th>Ward</th>
+          <th>Polling Unit</th>
+          <th>Status</th>
+          <th>Assigned Officer</th>
+          <th>Reported</th>
+        </tr>
+      </thead>
+      <tbody id="criticalIncidentAlerts">
+        <tr><td colspan="10">Loading critical incidents...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2>National Location Report</h2>
+  <div id="locationBreadcrumb" class="filters"
+       style="background:#eef4fa;padding:12px;border-radius:8px">
+    <span class="muted">Navigation:</span>
+    <button type="button" onclick="navigateLocation(0)">National</button>
+    <span id="locationPath" class="muted">All locations</span>
+  </div>
+
+  <div class="filters">
+   <input id="stateCode" placeholder="State code">
+   <input id="lgaCode" placeholder="LGA code">
+   <input id="wardCode" placeholder="Ward code">
+   <input id="pollingUnitCode" placeholder="Polling unit code">
+   <button onclick="page=0;loadLocations().catch(showError)">Apply Filters</button>
+   <button onclick="clearFilters()">Clear</button>
+  </div>
+  <div class="table-wrap">
+   <table>
+    <thead>
+     <tr>
+      <th>State</th><th>LGA</th><th>Ward</th><th>Polling Unit</th>
+      <th>Total</th><th>Incidents</th><th>Observations</th>
+      <th>Serious</th><th>Awaiting Review</th><th>Verified</th>
+     </tr>
+    </thead>
+    <tbody id="locations">
+     <tr><td colspan="10">Loading location reports...</td></tr>
+    </tbody>
+   </table>
+  </div>
+  <div class="filters">
+   <button onclick="changePage(-1)">Previous</button>
+   <span id="pageInfo" class="muted">Page 1</span>
+   <button onclick="changePage(1)">Next</button>
+  </div>
+ </div>
+
+ 
+<div class="panel" id="nationalLeaderboard">
+  <h2>National Intelligence Leaderboard</h2>
+  <p class="muted">Geographic reporting and incident concentration.</p>
+
+  
+  <div id="leaderboardStatistics" class="cards">
+    <div class="card"><span>National Reports</span><strong id="leaderTotal">—</strong></div>
+    <div class="card"><span>Serious Incidents</span><strong id="leaderSerious">—</strong></div>
+    <div class="card"><span>Critical Incidents</span><strong id="leaderCritical">—</strong></div>
+    <div class="card"><span>Verified Reports</span><strong id="leaderVerified">—</strong></div>
+    <div class="card"><span>Awaiting Review</span><strong id="leaderReview">—</strong></div>
+  </div>
+
+<div class="grid">
+    <div>
+      <h3>Top Reporting States</h3>
+      <div id="topStates" class="muted">Waiting for intelligence data...</div>
+    </div>
+    <div>
+      <h3>Top Reporting LGAs</h3>
+      <div id="topLgas" class="muted">Waiting for intelligence data...</div>
+    </div>
+    <div>
+      <h3>Top Reporting Wards</h3>
+      <div id="topWards" class="muted">Waiting for intelligence data...</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>
+<section class="panel" style="margin-top:20px;">
+    <h2>Critical Incident Hotspots</h2>
+    <p>Locations with active high-severity and critical incidents.</p>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Severity</th>
+                    <th>State</th>
+                    <th>LGA</th>
+                    <th>Ward</th>
+                    <th>Polling Unit</th>
+                    <th>Reports</th>
+                </tr>
+            </thead>
+            <tbody id="nationalHotspots">
+                <tr><td colspan="6">Loading hotspots...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+
+<section class="panel" id="nationalSeverityAnalysis" style="margin-top:20px;">
+    <h2>National Incident Severity Analysis</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Critical</h3><strong id="leaderCriticalSeverity">0</strong></div>
+        <div class="stat-card"><h3>High</h3><strong id="leaderHigh">0</strong></div>
+        <div class="stat-card"><h3>Medium</h3><strong id="leaderMedium">0</strong></div>
+        <div class="stat-card"><h3>Low</h3><strong id="leaderLow">0</strong></div>
+        <div class="stat-card"><h3>Active Incidents</h3><strong id="leaderActiveIncidents">0</strong></div>
+        <div class="stat-card"><h3>Resolved</h3><strong id="leaderResolved">0</strong></div>
+        <div class="stat-card"><h3>Rejected</h3><strong id="leaderRejected">0</strong></div>
+        <div class="stat-card"><h3>Awaiting Review</h3><strong id="leaderAwaitingReview">0</strong></div>
+    </div>
+</section>
+
+
+<section class="panel" id="stateRiskClassification" style="margin-top:20px;">
+    <h2>State-by-State Incident Risk Classification</h2>
+    <p>Administrative prioritisation based on reported incident severity and outstanding reviews.</p>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>State</th>
+                    <th>Total Reports</th>
+                    <th>Critical</th>
+                    <th>Serious</th>
+                    <th>Awaiting Review</th>
+                    <th>Risk Score</th>
+                    <th>Classification</th>
+                </tr>
+            </thead>
+            <tbody id="stateRiskRows">
+                <tr><td colspan="8">Loading state risk analysis...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+
+<section class="panel" id="officerPerformance" style="margin-top:20px;">
+    <h2>National Incident Response Performance</h2>
+    <p>Incident assignment, resolution and officer workload monitoring.</p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Total Incidents</h3><strong id="officerTotal">0</strong></div>
+        <div class="stat-card"><h3>Assigned</h3><strong id="officerAssigned">0</strong></div>
+        <div class="stat-card"><h3>Unassigned</h3><strong id="officerUnassigned">0</strong></div>
+        <div class="stat-card"><h3>Resolved</h3><strong id="officerResolved">0</strong></div>
+        <div class="stat-card"><h3>Urgent</h3><strong id="officerUrgent">0</strong></div>
+        <div class="stat-card"><h3>Resolution Rate</h3><strong id="officerResolutionRate">0%</strong></div>
+    </div>
+
+    <h3 style="margin-top:22px;">National Response-Time Intelligence</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Average Assignment</h3><strong id="officerAvgAssignment">—</strong></div>
+        <div class="stat-card"><h3>Average First Response</h3><strong id="officerAvgResponse">—</strong></div>
+        <div class="stat-card"><h3>Average Resolution</h3><strong id="officerAvgResolution">—</strong></div>
+        <div class="stat-card"><h3>Tracked Responses</h3><strong id="officerTrackedResponses">0</strong></div>
+        <div class="stat-card"><h3>Tracked Resolutions</h3><strong id="officerTrackedResolutions">0</strong></div>
+    </div>
+
+    <h3 style="margin-top:22px;">Individual Officer Workloads</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Officer</th>
+                    <th>Assigned</th>
+                    <th>Submitted</th>
+                    <th>Under Review</th>
+                    <th>Verified</th>
+                    <th>Urgent</th>
+                    <th>Resolved</th>
+                    <th>Resolution Rate</th>
+                    <th>Avg Assignment</th>
+                    <th>Avg First Response</th>
+                    <th>Avg Resolution Time</th>
+                </tr>
+            </thead>
+            <tbody id="officerPerformanceRows">
+                <tr><td colspan="11">Loading officer performance...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+Reporting Trends</h2>
+  <div class="filters">
+   <select id="trendDays" onchange="loadTrends()">
+    <option value="7">Last 7 days</option>
+    <option value="30" selected>Last 30 days</option>
+    <option value="90">Last 90 days</option>
+    <option value="365">Last 365 days</option>
+   </select>
+  </div>
+  <div class="table-wrap">
+   <table>
+    <thead><tr><th>Date</th><th>Total Reports</th><th>Incidents</th><th>Observations</th></tr></thead>
+    <tbody id="trends"><tr><td colspan="4">Loading...</td></tr></tbody>
+   </table>
+  </div>
+ </div>
+
+ 
+<div class="panel">
+  <h2>Situation Room Monitoring</h2>
+  <div class="filters">
+    <button id="refreshSituation">Refresh Now</button>
+    <span id="lastSituationUpdate" class="muted">Waiting for first update...</span>
+    <span id="situationRefreshStatus" class="muted">Automatic refresh: 60 seconds</span>
+  </div>
+</div>
+
+
+<section class="panel" id="observerDeploymentIntelligence" style="margin-top:20px;">
+    <h2>National Polling Unit Coverage & Observer Deployment Intelligence</h2>
+    <p>National observer assignments, deployment activity, attendance and known polling-unit coverage gaps.</p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Total Assignments</h3><strong id="deploymentTotal">0</strong></div>
+        <div class="stat-card"><h3>Active Deployments</h3><strong id="deploymentActive">0</strong></div>
+        <div class="stat-card"><h3>Completed</h3><strong id="deploymentCompleted">0</strong></div>
+        <div class="stat-card"><h3>Observers</h3><strong id="deploymentObservers">0</strong></div>
+        <div class="stat-card"><h3>Assigned Polling Units</h3><strong id="deploymentPollingUnits">0</strong></div>
+        <div class="stat-card"><h3>Attendance Rate</h3><strong id="deploymentAttendanceRate">0%</strong></div>
+        <div class="stat-card"><h3>Attendance Missing</h3><strong id="deploymentAttendanceMissing">0</strong></div>
+        <div class="stat-card"><h3>Known Coverage Gaps</h3><strong id="deploymentGaps">0</strong></div>
+    </div>
+
+    <h3 style="margin-top:22px;">Attendance Intelligence</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Attendance Recorded</h3><strong id="deploymentAttendanceRecorded">0</strong></div>
+        <div class="stat-card"><h3>Present / Late / Checked Out</h3><strong id="deploymentAttended">0</strong></div>
+        <div class="stat-card"><h3>Marked Absent</h3><strong id="deploymentAbsent">0</strong></div>
+        <div class="stat-card"><h3>Declined Assignments</h3><strong id="deploymentDeclined">0</strong></div>
+        <div class="stat-card"><h3>Cancelled Assignments</h3><strong id="deploymentCancelled">0</strong></div>
+    </div>
+
+    <h3 style="margin-top:22px;">State Deployment Rankings</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr><th>State</th><th>Assignments</th><th>Active</th><th>Completed</th><th>Observers</th><th>Polling Units</th><th>Attendance Rate</th></tr></thead>
+            <tbody id="deploymentStateRows"><tr><td colspan="7">Loading state rankings...</td></tr></tbody>
+        </table>
+    </div>
+
+    <h3 style="margin-top:22px;">LGA Deployment Rankings</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr><th>State</th><th>LGA</th><th>Assignments</th><th>Active</th><th>Observers</th><th>Polling Units</th><th>Attendance Rate</th></tr></thead>
+            <tbody id="deploymentLgaRows"><tr><td colspan="7">Loading LGA rankings...</td></tr></tbody>
+        </table>
+    </div>
+
+    <h3 style="margin-top:22px;">Ward Deployment Rankings</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr><th>State</th><th>LGA</th><th>Ward</th><th>Assignments</th><th>Active</th><th>Observers</th><th>Polling Units</th></tr></thead>
+            <tbody id="deploymentWardRows"><tr><td colspan="7">Loading ward rankings...</td></tr></tbody>
+        </table>
+    </div>
+
+
+    <h3 style="margin-top:22px;">Individual Observer Performance Rankings</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Observer</th>
+                    <th>Assignments</th>
+                    <th>Active</th>
+                    <th>Completed</th>
+                    <th>Completion Rate</th>
+                    <th>Attendance Recorded</th>
+                    <th>Attended</th>
+                    <th>Absent</th>
+                    <th>Average Completion Hours</th>
+                </tr>
+            </thead>
+            <tbody id="deploymentObserverRows">
+                <tr><td colspan="9">Loading observer performance...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h3 style="margin-top:22px;">Known Polling-Unit Locations Without Active Assignments</h3>
+    <p>These locations have submitted observations but no matching active observer assignment. This is not a complete national polling-unit register.</p>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr><th>State</th><th>LGA</th><th>Ward</th><th>Polling Unit</th><th>Observations</th><th>Latest Observation</th><th>Highest Severity</th></tr></thead>
+            <tbody id="deploymentGapRows"><tr><td colspan="7">Loading known coverage gaps...</td></tr></tbody>
+        </table>
+    </div>
+
+    <p id="deploymentGeneratedAt" class="muted">Waiting for deployment intelligence...</p>
+    <p id="deploymentCoverageNotice" class="muted"></p>
+    <p id="deploymentError" role="status" aria-live="polite"></p>
+</section>
+
+<p id="error"></p>
+
+</main>
+
+<script src="/auth-client.js"></script>
+<script>
+let page = 0;
+const pageSize = 1000;
+
+async function getToken(){
+    if(window.NPW_AUTH && window.NPW_AUTH.getJWTToken){
+        const token = await window.NPW_AUTH.getJWTToken();
+        if(token) return token;
+    }
+    return sessionStorage.getItem('npw_token') ||
+           sessionStorage.getItem('accessToken') ||
+           localStorage.getItem('npw_token') ||
+           localStorage.getItem('accessToken') ||
+           localStorage.getItem('authToken') ||
+           localStorage.getItem('token');
+}
+
+async function api(path){
+    const token = await getToken();
+    const response = await fetch('/api/admin/election-situation' + path, {
+        headers: token ? {Authorization:'Bearer '+token} : {}
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.message || 'Request failed');
+    return data;
+}
+
+function showBars(target, rows){
+    const el = document.getElementById(target);
+    if(!rows.length){el.textContent='No reports recorded.';return;}
+    const max = Math.max(...rows.map(x=>Number(x.total)),1);
+    el.innerHTML = rows.map(x=>`
+      <div class="bar-row">
+       <div class="bar-label"><span>${x.type.replaceAll('_',' ')}</span><b>${x.total}</b></div>
+       <div class="bar"><i style="width:${Number(x.total)/max*100}%"></i></div>
+      </div>`).join('');
+}
+
+async function loadSummary(){
+    const d = await api('/summary');
+    document.getElementById('total').textContent=d.combinedTotal;
+    document.getElementById('incidents').textContent=d.incidents.total;
+    document.getElementById('observations').textContent=d.observations.total;
+    document.getElementById('review').textContent=d.incidents.under_review;
+    document.getElementById('verified').textContent=d.incidents.verified;
+    document.getElementById('critical').textContent=d.incidents.critical;
+    showBars('incidentTypes',d.incidentTypes);
+    showBars('observationTypes',d.observationTypes);
+}
+
+
+async function loadStateIntelligence(){
+    const target = document.getElementById('stateIntelligence');
+    if (!target) return;
+
+    try {
+        const data = await api('/states');
+        const rows = data.states || [];
+        target.replaceChildren();
+
+        if (!rows.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 8;
+            td.textContent = 'No state reports available.';
+            tr.appendChild(td);
+            target.appendChild(tr);
+            return;
+        }
+
+        rows.forEach(item => {
+            const tr = document.createElement('tr');
+            const stateCell = document.createElement('td');
+            const stateButton = document.createElement('button');
+
+            stateButton.type = 'button';
+            stateButton.textContent = item.state_code || 'Unknown';
+            stateButton.title = 'View reports for this state';
+
+            stateButton.addEventListener('click', () => {
+                document.getElementById('stateCode').value = item.state_code || '';
+                document.getElementById('lgaCode').value = '';
+                page = 0;
+                loadLocations().catch(showError);
+                document.getElementById('locations').scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+            });
+
+            stateCell.appendChild(stateButton);
+            tr.appendChild(stateCell);
+
+            [
+                item.total_reports,
+                item.incidents,
+                item.observations,
+                item.serious_reports,
+                item.critical_reports,
+                item.awaiting_review,
+                item.verified
+            ].forEach(value => {
+                const td = document.createElement('td');
+                td.textContent = value ?? 0;
+                tr.appendChild(td);
+            });
+
+            target.appendChild(tr);
+        });
+
+    } catch (error) {
+        target.textContent = 'Unable to load state intelligence: ' + error.message;
+    }
+}
+
+async function loadCriticalIncidentAlerts(){
+    const target = document.getElementById('criticalIncidentAlerts');
+    if (!target) return;
+
+    try {
+        const data = await api('/critical?limit=1000');
+        const summary = data.summary || {};
+
+        document.getElementById('criticalCount').textContent =
+            summary.critical ?? 0;
+        document.getElementById('highSeverityCount').textContent =
+            summary.high ?? 0;
+        document.getElementById('activeSeriousCount').textContent =
+            summary.active_serious ?? 0;
+
+        const rows = data.incidents || [];
+        target.replaceChildren();
+
+        if (!rows.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 10;
+            td.textContent = 'No active high-severity or critical incidents.';
+            tr.appendChild(td);
+            target.appendChild(tr);
+            return;
+        }
+
+        rows.forEach(item => {
+            const tr = document.createElement('tr');
+
+            [
+                item.incident_reference,
+                item.severity,
+                item.incident_type,
+                item.state_code,
+                item.lga_code,
+                item.ward_code,
+                item.polling_unit_code,
+                item.status,
+                item.assigned_officer,
+                item.created_at ? new Date(item.created_at).toLocaleString() : ''
+            ].forEach(value => {
+                const td = document.createElement('td');
+                td.textContent = value ?? '—';
+                tr.appendChild(td);
+            });
+
+            target.appendChild(tr);
+        });
+    } catch (error) {
+        target.textContent = 'Unable to load critical incidents: ' + error.message;
+    }
+}
+
+
+function navigateLocation(level) {
+    const fields = [
+        'stateCode',
+        'lgaCode',
+        'wardCode',
+        'pollingUnitCode'
+    ];
+
+    fields.forEach((field, index) => {
+        if (index >= level) {
+            document.getElementById(field).value = '';
+        }
+    });
+
+    page = 0;
+    loadLocations().catch(showError);
+}
+
+function renderLocationBreadcrumb() {
+    const fields = [
+        ['stateCode', 'State'],
+        ['lgaCode', 'LGA'],
+        ['wardCode', 'Ward'],
+        ['pollingUnitCode', 'Polling Unit']
+    ];
+
+    const path = document.getElementById('locationPath');
+    if (!path) return;
+
+    path.replaceChildren();
+
+    let found = false;
+
+    fields.forEach(([field, label], index) => {
+        const value = document.getElementById(field).value.trim();
+
+        if (!value) return;
+
+        found = true;
+
+        const separator = document.createElement('span');
+        separator.textContent = '  ›  ';
+        path.appendChild(separator);
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label + ': ' + value;
+        button.addEventListener('click', () => navigateLocation(index + 1));
+
+        path.appendChild(button);
+    });
+
+    if (!found) {
+        path.textContent = 'All locations';
+    }
+}
+
+async function loadLocations(){
+    const target = document.getElementById('locations');
+    const state = document.getElementById('stateCode').value.trim();
+    const lga = document.getElementById('lgaCode').value.trim();
+
+    const params = new URLSearchParams({
+        limit: String(pageSize),
+        offset: String(page * pageSize)
+    });
+
+    const ward = document.getElementById('wardCode').value.trim();
+    const pollingUnit = document.getElementById('pollingUnitCode').value.trim();
+    renderLocationBreadcrumb();
+
+    if (state) params.set('stateCode', state);
+    if (lga) params.set('lgaCode', lga);
+    if (ward) params.set('wardCode', ward);
+    if (pollingUnit) params.set('pollingUnitCode', pollingUnit);
+
+    try {
+        target.textContent = 'Loading location reports...';
+
+        const d = await api('/locations?' + params.toString());
+        const rows = d.locations || [];
+        const pagination = d.pagination || {};
+
+        const total = Number(pagination.total ?? d.total ?? 0);
+        const pages = Number(pagination.pages ?? d.pages ?? Math.ceil(total / pageSize));
+        const currentPage = total === 0 ? 0 : Math.floor(Number(d.offset || 0) / pageSize) + 1;
+
+        target.replaceChildren();
+
+        if (!rows.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 10;
+            td.textContent = 'No location reports found.';
+            tr.appendChild(td);
+            target.appendChild(tr);
+        } else {
+            rows.forEach(item => {
+                const tr = document.createElement('tr');
+
+                const stateCell = document.createElement('td');
+
+                if (item.state_code) {
+                    const stateButton = document.createElement('button');
+                    stateButton.type = 'button';
+                    stateButton.textContent = item.state_code;
+                    stateButton.title = 'View this state';
+
+                    stateButton.addEventListener('click', () => {
+                        document.getElementById('stateCode').value = item.state_code;
+                        document.getElementById('lgaCode').value = '';
+                        document.getElementById('wardCode').value = '';
+                        document.getElementById('pollingUnitCode').value = '';
+                        page = 0;
+                        loadLocations().catch(showError);
+                    });
+
+                    stateCell.appendChild(stateButton);
+                } else {
+                    stateCell.textContent = '—';
+                }
+
+                tr.appendChild(stateCell);
+
+                const lgaCell = document.createElement('td');
+
+                if (item.lga_code) {
+                    const lgaButton = document.createElement('button');
+                    lgaButton.type = 'button';
+                    lgaButton.textContent = item.lga_code;
+                    lgaButton.title = 'Filter reports to this LGA';
+
+                    lgaButton.addEventListener('click', () => {
+                        document.getElementById('stateCode').value =
+                            item.state_code || '';
+                        document.getElementById('lgaCode').value =
+                            item.lga_code;
+                        page = 0;
+                        loadLocations().catch(showError);
+                    });
+
+                    lgaCell.appendChild(lgaButton);
+                } else {
+                    lgaCell.textContent = '—';
+                }
+
+                tr.appendChild(lgaCell);
+
+                [
+                    ['wardCode', item.ward_code, 'Filter by this ward'],
+                    ['pollingUnitCode', item.polling_unit_code, 'Filter by this polling unit']
+                ].forEach(([field, value, title]) => {
+                    const td = document.createElement('td');
+
+                    if (value) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = value;
+                        button.title = title;
+
+                        button.addEventListener('click', () => {
+                            document.getElementById('stateCode').value = item.state_code || '';
+                            document.getElementById('lgaCode').value = item.lga_code || '';
+                            document.getElementById('wardCode').value =
+                                field === 'wardCode' ? value : (item.ward_code || '');
+                            document.getElementById('pollingUnitCode').value =
+                                field === 'pollingUnitCode' ? value : '';
+
+                            page = 0;
+                            loadLocations().catch(showError);
+                        });
+
+                        td.appendChild(button);
+                    } else {
+                        td.textContent = '—';
+                    }
+
+                    tr.appendChild(td);
+                });
+
+                [
+                    item.total_reports,
+                    item.incidents,
+                    item.observations,
+                    item.serious_reports,
+                    item.awaiting_review,
+                    item.verified
+                ].forEach(value => {
+                    const td = document.createElement('td');
+                    td.textContent = value ?? 0;
+                    tr.appendChild(td);
+                });
+
+                target.appendChild(tr);
+            });
+        }
+
+        const firstRecord = total === 0 ? 0 : Number(d.offset || 0) + 1;
+        const lastRecord = Number(d.offset || 0) + rows.length;
+
+        document.getElementById('pageInfo').textContent =
+            `Page ${currentPage} of ${pages} | Showing ${firstRecord}-${lastRecord} of ${total} locations`;
+
+        const buttons = document.querySelectorAll(
+            'button[onclick="changePage(-1)"], button[onclick="changePage(1)"]'
+        );
+
+        if (buttons.length >= 2) {
+            buttons[0].disabled = Number(d.offset || 0) <= 0;
+            buttons[1].disabled = !pagination.hasMore;
+        }
+
+        document.getElementById('error').textContent = '';
+
+    } catch (error) {
+        target.textContent = 'Unable to load location reports.';
+        throw error;
+    }
+}
+
+
+function renderLeaderboard(targetId, rows, locationField, label) {
+    const target = document.getElementById(targetId);
+    if (!target) return;
+
+    target.replaceChildren();
+
+    if (!Array.isArray(rows) || !rows.length) {
+        target.textContent = 'No intelligence data available.';
+        return;
+    }
+
+    const max = Math.max(
+        ...rows.map(row => Number(row.total_reports || 0)),
+        1
+    );
+
+    rows.forEach((row, index) => {
+        const item = document.createElement('div');
+        item.className = 'bar-row';
+
+        const heading = document.createElement('div');
+        heading.className = 'bar-label';
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `${index + 1}. ${row[locationField] || 'Unknown'}`;
+
+        button.addEventListener('click', () => {
+            const state = row.state_code || '';
+            const lga = row.lga_code || '';
+            const ward = row.ward_code || '';
+
+            document.getElementById('stateCode').value = state;
+            document.getElementById('lgaCode').value = lga;
+            document.getElementById('wardCode').value = ward;
+            document.getElementById('pollingUnitCode').value = '';
+
+            page = 0;
+            loadLocations().catch(showError);
+
+            document.getElementById('locations').scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+        });
+
+        const count = document.createElement('b');
+        count.textContent = Number(row.total_reports || 0).toLocaleString();
+
+        heading.append(button, count);
+
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+
+        const fill = document.createElement('i');
+        fill.style.width =
+            `${Number(row.total_reports || 0) / max * 100}%`;
+
+        bar.appendChild(fill);
+        item.append(heading, bar);
+        target.appendChild(item);
+    });
+}
+
+
+
+function renderNationalHotspots(rows) {
+    const target = document.getElementById('nationalHotspots');
+    if (!target) return;
+
+    target.replaceChildren();
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 6;
+        td.textContent = 'No active critical or high-severity hotspots found.';
+        tr.appendChild(td);
+        target.appendChild(tr);
+        return;
+    }
+
+    rows.forEach(row => {
+        const tr = document.createElement('tr');
+
+        [
+            row.severity || 'Unknown',
+            row.state_code || '—',
+            row.lga_code || '—',
+            row.ward_code || '—',
+            row.polling_unit_code || '—',
+            Number(row.total_reports || 0).toLocaleString()
+        ].forEach(value => {
+            const td = document.createElement('td');
+            td.textContent = String(value);
+            tr.appendChild(td);
+        });
+
+        target.appendChild(tr);
+    });
+}
+
+
+function renderStateRiskClassification(rows) {
+    const target = document.getElementById('stateRiskRows');
+    if (!target) return;
+
+    target.replaceChildren();
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 8;
+        td.textContent = 'No state intelligence data available.';
+        tr.appendChild(td);
+        target.appendChild(tr);
+        return;
+    }
+
+    const ranked = rows.map(row => {
+        const critical = Number(row.critical_reports || 0);
+        const serious = Number(row.serious_reports || 0);
+        const awaiting = Number(row.awaiting_review || 0);
+
+        const score =
+            (critical * 5) +
+            (Math.max(0, serious - critical) * 3) +
+            awaiting;
+
+        let classification = 'Monitor';
+
+        if (critical > 0 || serious >= 10) {
+            classification = 'High Priority';
+        } else if (serious > 0 || awaiting >= 10) {
+            classification = 'Moderate Priority';
+        }
+
+        return {
+            ...row,
+            critical,
+            serious,
+            awaiting,
+            score,
+            classification
+        };
+    }).sort((a, b) =>
+        b.score - a.score ||
+        Number(b.total_reports || 0) - Number(a.total_reports || 0)
+    );
+
+    ranked.forEach((row, index) => {
+        const tr = document.createElement('tr');
+
+        [
+            index + 1,
+            row.state_code || '—',
+            Number(row.total_reports || 0).toLocaleString(),
+            row.critical.toLocaleString(),
+            row.serious.toLocaleString(),
+            row.awaiting.toLocaleString(),
+            row.score.toLocaleString(),
+            row.classification
+        ].forEach(value => {
+            const td = document.createElement('td');
+            td.textContent = String(value);
+            tr.appendChild(td);
+        });
+
+        target.appendChild(tr);
+    });
+}
+
+async function loadNationalLeaderboard() {
+    const targets = ['topStates', 'topLgas', 'topWards'];
+
+    targets.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = 'Loading intelligence data...';
+    });
+
+    try {
+        const data = await api('/leaderboard');
+
+        const stats = data.statistics || {};
+
+        document.getElementById('leaderTotal').textContent =
+            Number(stats.total_reports || 0).toLocaleString();
+
+        document.getElementById('leaderSerious').textContent =
+            Number(stats.serious || 0).toLocaleString();
+
+        document.getElementById('leaderCritical').textContent =
+            Number(stats.critical || 0).toLocaleString();
+
+        document.getElementById('leaderVerified').textContent =
+            Number(stats.verified || 0).toLocaleString();
+
+        document.getElementById('leaderReview').textContent =
+            Number(stats.awaiting_review || 0).toLocaleString();
+
+        document.getElementById('leaderCriticalSeverity').textContent =
+            Number(stats.critical || 0).toLocaleString();
+
+        document.getElementById('leaderHigh').textContent =
+            Number(stats.high || 0).toLocaleString();
+
+        document.getElementById('leaderMedium').textContent =
+            Number(stats.medium || 0).toLocaleString();
+
+        document.getElementById('leaderLow').textContent =
+            Number(stats.low || 0).toLocaleString();
+
+        document.getElementById('leaderActiveIncidents').textContent =
+            Number(stats.active_incidents || 0).toLocaleString();
+
+        document.getElementById('leaderResolved').textContent =
+            Number(stats.resolved_incidents || 0).toLocaleString();
+
+        document.getElementById('leaderRejected').textContent =
+            Number(stats.rejected_incidents || 0).toLocaleString();
+
+        document.getElementById('leaderAwaitingReview').textContent =
+            Number(stats.awaiting_review || 0).toLocaleString();
+
+        renderLeaderboard(
+            'topStates',
+            data.states || [],
+            'state_code',
+            'State'
+        );
+
+        renderStateRiskClassification(data.states || []);
+
+        renderLeaderboard(
+            'topLgas',
+            data.lgas || [],
+            'lga_code',
+            'LGA'
+        );
+
+        renderLeaderboard(
+            'topWards',
+            data.wards || [],
+            'ward_code',
+            'Ward'
+        );
+
+        renderNationalHotspots(data.hotspots || []);
+
+    } catch (error) {
+        targets.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent =
+                'Intelligence data temporarily unavailable.';
+        });
+
+        console.error('Leaderboard update failed:', error);
+    }
+}
+
+
+async function loadOfficerPerformance() {
+    const target = document.getElementById('officerPerformanceRows');
+
+    try {
+        const response = await fetch('/api/incidents/admin/workload', {
+            headers: {
+                'Authorization': 'Bearer ' + getToken()
+            }
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || 'Officer workload unavailable.');
+        }
+
+        const summary = data.summary || {};
+        const number = value => Number(value || 0);
+        const format = value => number(value).toLocaleString();
+
+        document.getElementById('officerTotal').textContent =
+            format(summary.total_incidents);
+
+        document.getElementById('officerAssigned').textContent =
+            format(summary.assigned_incidents);
+
+        document.getElementById('officerUnassigned').textContent =
+            format(summary.unassigned_incidents);
+
+        document.getElementById('officerResolved').textContent =
+            format(summary.resolved);
+
+        document.getElementById('officerUrgent').textContent =
+            format(number(summary.high_severity) + number(summary.critical_severity));
+
+        const total = number(summary.total_incidents);
+        const resolved = number(summary.resolved);
+
+        document.getElementById('officerResolutionRate').textContent =
+            (total ? (resolved / total * 100).toFixed(1) : '0.0') + '%';
+
+        if (!target) return;
+
+        target.replaceChildren();
+
+        const officers = Array.isArray(data.officers) ? data.officers : [];
+
+        if (!officers.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 8;
+            td.textContent = 'No assigned incident officers found.';
+            tr.appendChild(td);
+            target.appendChild(tr);
+            return;
+        }
+
+        officers.forEach(officer => {
+            const assigned = number(officer.total_assigned);
+            const officerResolved = number(officer.resolved);
+            const rate = assigned
+                ? (officerResolved / assigned * 100).toFixed(1) + '%'
+                : '0.0%';
+
+            const tr = document.createElement('tr');
+
+            [
+                officer.officer_id || 'Unidentified',
+                format(assigned),
+                format(officer.submitted),
+                format(officer.under_review),
+                format(officer.verified),
+                format(officer.urgent),
+                format(officerResolved),
+                rate
+            ].forEach(value => {
+                const td = document.createElement('td');
+                td.textContent = String(value);
+                tr.appendChild(td);
+            });
+
+            target.appendChild(tr);
+        });
+
+    } catch (error) {
+        console.error('Officer performance update failed:', error);
+
+        if (target) {
+            target.replaceChildren();
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 8;
+            td.textContent = 'Officer performance data temporarily unavailable.';
+            tr.appendChild(td);
+            target.appendChild(tr);
+        }
+    }
+}
+
+async function loadTrends(){
+    const days=document.getElementById('trendDays').value;
+    const d=await api('/trends?days='+days);
+    document.getElementById('trends').innerHTML=d.trends.length ?
+      d.trends.map(x=>`<tr><td>${new Date(x.report_date).toLocaleDateString()}</td>
+      <td>${x.total}</td><td>${x.incidents}</td><td>${x.observations}</td></tr>`).join('') :
+      '<tr><td colspan="4">No reporting activity in this period.</td></tr>';
+}
+
+function changePage(direction){
+    const info = document.getElementById('pageInfo').textContent;
+    const match = info.match(/Page\s+(\d+)\s+of\s+(\d+)/);
+
+    const current = match ? Number(match[1]) : 1;
+    const totalPages = match ? Number(match[2]) : 1;
+
+    page = Math.max(0, Math.min(
+        Math.max(totalPages - 1, 0),
+        page + direction
+    ));
+
+    loadLocations().catch(showError);
+}
+function clearFilters(){
+    document.getElementById('stateCode').value='';
+    document.getElementById('lgaCode').value='';
+    document.getElementById('wardCode').value='';
+    document.getElementById('pollingUnitCode').value='';
+    page=0;
+    loadLocations().catch(showError);
+}
+function showError(error){
+    document.getElementById('error').textContent=error.message;
+}
+
+let situationRefreshInProgress = false;
+
+async function loadDashboard(){
+    if (situationRefreshInProgress) return;
+
+    situationRefreshInProgress = true;
+
+    const status = document.getElementById('situationRefreshStatus');
+
+    try {
+        if (status) status.textContent = 'Updating Situation Room...';
+
+        await Promise.all([
+            loadSummary(),
+            loadStateIntelligence(),
+            loadCriticalIncidentAlerts(),
+            loadLocations(),
+            loadTrends(),
+            loadNationalLeaderboard(),
+            loadOfficerPerformance()
+        ]);
+
+        const now = new Date();
+
+        document.getElementById('lastSituationUpdate').textContent =
+            'Last updated: ' + now.toLocaleString();
+
+        document.getElementById('error').textContent = '';
+
+        if (status) status.textContent = 'Monitoring active: refresh every 60 seconds';
+
+    } catch(error) {
+        showError(error);
+        if (status) status.textContent = 'Update failed. Will retry automatically.';
+    } finally {
+        situationRefreshInProgress = false;
+    }
+}
+
+document.getElementById('refreshSituation')?.addEventListener(
+    'click',
+    loadDashboard
+);
+
+loadDashboard();
+
+setInterval(() => {
+    if (!document.hidden) loadDashboard();
+}, 60000);
+</script>
+
+<script>
+(function () {
+    function formatResponseMinutes(value) {
+        if (value === null || value === undefined || value === '') return '—';
+
+        const minutes = Number(value);
+        if (!Number.isFinite(minutes) || minutes < 0) return '—';
+
+        if (minutes < 60) return minutes.toFixed(1) + ' min';
+
+        const hours = Math.floor(minutes / 60);
+        const remaining = Math.round(minutes % 60);
+
+        return hours + 'h ' + remaining + 'm';
+    }
+
+    function setPerformanceValue(id, value) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+    }
+
+    async function refreshResponseTimeIntelligence() {
+        try {
+            const token = await getToken();
+            const response = await fetch('/api/incidents/admin/workload', {
+                headers: token ? { Authorization: 'Bearer ' + token } : {}
+            });
+
+            if (!response.ok) {
+                throw new Error('Workload API returned HTTP ' + response.status);
+            }
+
+            const data = await response.json();
+            if (!data.success) throw new Error(data.message || 'Workload retrieval failed');
+
+            const summary = data.summary || {};
+
+            setPerformanceValue(
+                'officerAvgAssignment',
+                formatResponseMinutes(summary.avg_assignment_minutes)
+            );
+            setPerformanceValue(
+                'officerAvgResponse',
+                formatResponseMinutes(summary.avg_first_response_minutes)
+            );
+            setPerformanceValue(
+                'officerAvgResolution',
+                formatResponseMinutes(summary.avg_resolution_minutes)
+            );
+            setPerformanceValue(
+                'officerTrackedResponses',
+                Number(summary.response_tracked_count || 0).toLocaleString()
+            );
+            setPerformanceValue(
+                'officerTrackedResolutions',
+                Number(summary.resolution_tracked_count || 0).toLocaleString()
+            );
+
+            const tbody = document.getElementById('officerPerformanceRows');
+            if (!tbody) return;
+
+            tbody.replaceChildren();
+
+            const officers = Array.isArray(data.officers) ? data.officers : [];
+
+            if (!officers.length) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.colSpan = 11;
+                cell.textContent = 'No assigned officer workloads recorded.';
+                row.appendChild(cell);
+                tbody.appendChild(row);
+                return;
+            }
+
+            officers.forEach(officer => {
+                const row = document.createElement('tr');
+
+                const values = [
+                    officer.officer_id || 'Unidentified',
+                    Number(officer.total_assigned || 0).toLocaleString(),
+                    Number(officer.submitted || 0).toLocaleString(),
+                    Number(officer.under_review || 0).toLocaleString(),
+                    Number(officer.verified || 0).toLocaleString(),
+                    Number(officer.urgent || 0).toLocaleString(),
+                    Number(officer.resolved || 0).toLocaleString(),
+                    (
+                        Number(officer.total_assigned || 0) > 0
+                        ? (Number(officer.resolved || 0) /
+                           Number(officer.total_assigned) * 100).toFixed(1) + '%'
+                        : '0%'
+                    ),
+                    formatResponseMinutes(officer.avg_assignment_minutes),
+                    formatResponseMinutes(officer.avg_first_response_minutes),
+                    formatResponseMinutes(officer.avg_resolution_minutes)
+                ];
+
+                values.forEach(value => {
+                    const cell = document.createElement('td');
+                    cell.textContent = String(value);
+                    row.appendChild(cell);
+                });
+
+                tbody.appendChild(row);
+            });
+
+        } catch (error) {
+            console.error('Response-time intelligence update failed:', error);
+        }
+    }
+
+    refreshResponseTimeIntelligence();
+    window.setInterval(refreshResponseTimeIntelligence, 60000);
+})();
+</script>
+
+
+<script>
+(function () {
+    'use strict';
+
+    const number = value => Number(value || 0).toLocaleString();
+    const cell = (row, value) => {
+        const td = document.createElement('td');
+        td.textContent = value === null || value === undefined || value === ''
+            ? '—'
+            : String(value);
+        row.appendChild(td);
+    };
+
+    function renderRows(id, rows, columns, emptyMessage, limit = 15) {
+        const target = document.getElementById(id);
+        if (!target) return;
+
+        target.replaceChildren();
+
+        if (!Array.isArray(rows) || rows.length === 0) {
+            const tr = document.createElement('tr');
+            cell(tr, emptyMessage);
+            const td = tr.firstElementChild;
+            td.colSpan = columns.length;
+            target.appendChild(tr);
+            return;
+        }
+
+        rows.slice(0, limit).forEach(item => {
+            const tr = document.createElement('tr');
+            columns.forEach(column => {
+                let value = item[column.key];
+
+                if (column.format === 'number') value = number(value);
+                if (column.format === 'percent') value = Number(value || 0).toFixed(2) + '%';
+                if (column.format === 'date') {
+                    value = value ? new Date(value).toLocaleString() : '—';
+                }
+
+                cell(tr, value);
+            });
+            target.appendChild(tr);
+        });
+    }
+
+    async function loadObserverDeploymentIntelligence() {
+        const error = document.getElementById('deploymentError');
+        if (error) error.textContent = '';
+
+        try {
+            const token = typeof getToken === 'function' ? getToken() : '';
+
+            const response = await fetch('/api/observers/admin/deployment-intelligence', {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'Authorization': 'Bearer ' + token
+                }
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Could not load observer deployment intelligence.');
+            }
+
+            const summary = data.summary || {};
+
+            const values = {
+                deploymentTotal: summary.total_assignments,
+                deploymentActive: summary.active_assignments,
+                deploymentCompleted: summary.completed_assignments,
+                deploymentObservers: summary.unique_observers,
+                deploymentPollingUnits: summary.assigned_polling_units,
+                deploymentAttendanceRate: Number(summary.attendance_rate || 0).toFixed(2) + '%',
+                deploymentAttendanceMissing: summary.attendance_missing,
+                deploymentGaps: summary.active_deployment_gaps,
+                deploymentAttendanceRecorded: summary.attendance_recorded,
+                deploymentAttended: summary.attended,
+                deploymentAbsent: summary.absent,
+                deploymentDeclined: summary.declined_assignments,
+                deploymentCancelled: summary.cancelled_assignments
+            };
+
+            Object.entries(values).forEach(([id, value]) => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.textContent = id === 'deploymentAttendanceRate'
+                        ? value
+                        : number(value);
+                }
+            });
+
+            const rankings = data.rankings || {};
+
+            renderRows('deploymentStateRows', rankings.states, [
+                { key: 'state_code' },
+                { key: 'total_assignments', format: 'number' },
+                { key: 'active_assignments', format: 'number' },
+                { key: 'completed_assignments', format: 'number' },
+                { key: 'unique_observers', format: 'number' },
+                { key: 'assigned_polling_units', format: 'number' },
+                { key: 'attendance_rate', format: 'percent' }
+            ], 'No state deployment records available.', 37);
+
+            renderRows('deploymentLgaRows', rankings.lgas, [
+                { key: 'state_code' },
+                { key: 'lga_code' },
+                { key: 'total_assignments', format: 'number' },
+                { key: 'active_assignments', format: 'number' },
+                { key: 'unique_observers', format: 'number' },
+                { key: 'assigned_polling_units', format: 'number' },
+                { key: 'attendance_rate', format: 'percent' }
+            ], 'No LGA deployment records available.', 100);
+
+            renderRows('deploymentWardRows', rankings.wards, [
+                { key: 'state_code' },
+                { key: 'lga_code' },
+                { key: 'ward_code' },
+                { key: 'total_assignments', format: 'number' },
+                { key: 'active_assignments', format: 'number' },
+                { key: 'unique_observers', format: 'number' },
+                { key: 'assigned_polling_units', format: 'number' }
+            ], 'No ward deployment records available.', 100);
+
+            renderRows('deploymentObserverRows', rankings.observers, [
+                { key: 'observer_user_id' },
+                { key: 'total_assignments', format: 'number' },
+                { key: 'active_assignments', format: 'number' },
+                { key: 'completed_assignments', format: 'number' },
+                { key: 'completion_rate', format: 'percent' },
+                { key: 'attendance_recorded', format: 'number' },
+                { key: 'attended', format: 'number' },
+                { key: 'absent', format: 'number' },
+                { key: 'average_completion_hours' }
+            ], 'No observer performance records available.', 1000);
+
+            renderRows('deploymentGapRows', data.knownLocationsWithoutActiveAssignment, [
+                { key: 'state_code' },
+                { key: 'lga_code' },
+                { key: 'ward_code' },
+                { key: 'polling_unit_code' },
+                { key: 'observation_count', format: 'number' },
+                { key: 'last_observed_at', format: 'date' },
+                { key: 'highest_reported_severity' }
+            ], 'No known polling-unit coverage gaps found.', 1000);
+
+            const generated = document.getElementById('deploymentGeneratedAt');
+            if (generated) {
+                generated.textContent = 'Last updated: ' + new Date(data.generatedAt || Date.now()).toLocaleString();
+            }
+
+            const notice = document.getElementById('deploymentCoverageNotice');
+            if (notice) notice.textContent = data.coverageNotice || '';
+
+        } catch (err) {
+            console.error('Observer deployment intelligence:', err);
+            if (error) error.textContent = err.message || 'Deployment intelligence could not be refreshed.';
+        }
+    }
+
+    window.loadObserverDeploymentIntelligence = loadObserverDeploymentIntelligence;
+
+    loadObserverDeploymentIntelligence();
+    window.setInterval(loadObserverDeploymentIntelligence, 60000);
+})();
+</script>
+
+
+<section class="panel" id="observerWorkloadControl" style="margin-top:20px;">
+    <h2>Observer Operations &amp; Workload Control</h2>
+    <p>National operational alerts for observer assignments, attendance and deployment management.</p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Overloaded Observers</h3><strong id="workloadOverloadedCount">0</strong></div>
+        <div class="stat-card"><h3>Awaiting Acceptance</h3><strong id="workloadUnacceptedCount">0</strong></div>
+        <div class="stat-card"><h3>Overdue Deployments</h3><strong id="workloadOverdueCount">0</strong></div>
+        <div class="stat-card"><h3>Missing Attendance</h3><strong id="workloadMissingAttendanceCount">0</strong></div>
+    </div>
+
+    <p id="workloadRefreshStatus" class="muted">Loading operational intelligence...</p>
+    <p id="workloadControlError" role="alert" style="color:#b42318;"></p>
+
+    <h3>Overloaded Observers</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr>
+                <th>Observer ID</th><th>Total Assignments</th>
+                <th>Active Assignments</th><th>Completed</th><th>Alert</th>
+            </tr></thead>
+            <tbody id="workloadOverloadedTable"></tbody>
+        </table>
+    </div>
+
+    <h3>Assignments Awaiting Acceptance (24+ Hours)</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr>
+                <th>Reference</th><th>Observer</th><th>Location</th>
+                <th>Assignment</th><th>Waiting Hours</th>
+            </tr></thead>
+            <tbody id="workloadUnacceptedTable"></tbody>
+        </table>
+    </div>
+
+    <h3>Overdue Deployments</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr>
+                <th>Reference</th><th>Observer</th><th>Location</th>
+                <th>Status</th><th>Overdue Hours</th>
+            </tr></thead>
+            <tbody id="workloadOverdueTable"></tbody>
+        </table>
+    </div>
+
+    <h3>Missing Attendance Records</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead><tr>
+                <th>Reference</th><th>Observer</th><th>Location</th>
+                <th>Assignment</th><th>Status</th>
+            </tr></thead>
+            <tbody id="workloadMissingAttendanceTable"></tbody>
+        </table>
+    </div>
+</section>
+
+<script>
+(() => {
+    'use strict';
+
+    const endpoint = '/api/observers/admin/deployment-intelligence';
+
+    const element = id => document.getElementById(id);
+
+    function cell(row, value) {
+        const td = document.createElement('td');
+        td.textContent = value === null || value === undefined || value === ''
+            ? '—'
+            : String(value);
+        row.appendChild(td);
+    }
+
+    function locationOf(item) {
+        return [
+            item.state_code,
+            item.lga_code,
+            item.ward_code,
+            item.polling_unit_code
+        ].filter(Boolean).join(' / ') || 'Location unspecified';
+    }
+
+    function renderRows(id, items, columns, emptyMessage) {
+        const target = element(id);
+        if (!target) return;
+
+        target.replaceChildren();
+
+        if (!items.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = columns.length;
+            td.textContent = emptyMessage;
+            tr.appendChild(td);
+            target.appendChild(tr);
+            return;
+        }
+
+        items.forEach(item => {
+            const tr = document.createElement('tr');
+            columns.forEach(column => cell(tr, column(item)));
+            target.appendChild(tr);
+        });
+    }
+
+    async function refreshWorkloadControl() {
+        const error = element('workloadControlError');
+        const status = element('workloadRefreshStatus');
+
+        if (error) error.textContent = '';
+
+        try {
+            const token = typeof getToken === 'function'
+                ? getToken()
+                : (
+                    localStorage.getItem('token') ||
+                    localStorage.getItem('authToken') ||
+                    ''
+                );
+
+            const response = await fetch(endpoint, {
+                method: 'GET',
+                headers: {
+                    Accept: 'application/json',
+                    Authorization: 'Bearer ' + token
+                }
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Unable to load workload intelligence.');
+            }
+
+            const intelligence = data.workloadIntelligence || {};
+            const counts = data.workloadAlertCounts || {};
+
+            const overloaded = intelligence.overloadedObservers || [];
+            const unaccepted = intelligence.unacceptedAssignments || [];
+            const overdue = intelligence.overdueAssignments || [];
+            const missing = intelligence.missingAttendanceAssignments || [];
+
+            element('workloadOverloadedCount').textContent =
+                counts.overloaded_observers ?? overloaded.length;
+
+            element('workloadUnacceptedCount').textContent =
+                counts.unaccepted_assignments ?? unaccepted.length;
+
+            element('workloadOverdueCount').textContent =
+                counts.overdue_assignments ?? overdue.length;
+
+            element('workloadMissingAttendanceCount').textContent =
+                counts.missing_attendance_assignments ?? missing.length;
+
+            renderRows('workloadOverloadedTable', overloaded, [
+                x => x.observer_user_id,
+                x => x.total_assignments,
+                x => x.active_assignments,
+                x => x.completed_assignments,
+                () => 'Workload alert'
+            ], 'No overloaded observers detected.');
+
+            renderRows('workloadUnacceptedTable', unaccepted, [
+                x => x.assignment_reference,
+                x => x.observer_user_id,
+                locationOf,
+                x => x.assignment_title,
+                x => Number(x.waiting_hours || 0).toFixed(1)
+            ], 'No assignments awaiting acceptance beyond 24 hours.');
+
+            renderRows('workloadOverdueTable', overdue, [
+                x => x.assignment_reference,
+                x => x.observer_user_id,
+                locationOf,
+                x => x.status,
+                x => Number(x.overdue_hours || 0).toFixed(1)
+            ], 'No overdue deployments detected.');
+
+            renderRows('workloadMissingAttendanceTable', missing, [
+                x => x.assignment_reference,
+                x => x.observer_user_id,
+                locationOf,
+                x => x.assignment_title,
+                x => x.status
+            ], 'No missing attendance records detected.');
+
+            if (status) {
+                status.textContent =
+                    'Last updated: ' + new Date(data.generatedAt || Date.now()).toLocaleString();
+            }
+
+        } catch (err) {
+            console.error('Observer workload control:', err);
+            if (error) error.textContent = err.message;
+            if (status) status.textContent = 'Refresh unsuccessful. Existing dashboard data is preserved.';
+        }
+    }
+
+    refreshWorkloadControl();
+    window.setInterval(refreshWorkloadControl, 60000);
+})();
+</script>
+
+
+<section class="panel" id="nationalDeploymentPerformance" style="margin-top:20px;">
+    <h2>National Observer Deployment Performance</h2>
+    <p>National acceptance, completion, attendance and geographic deployment performance.</p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;">
+        <div class="stat-card"><h3>Acceptance Rate</h3><strong id="readinessAcceptance">0%</strong></div>
+        <div class="stat-card"><h3>Completion Rate</h3><strong id="readinessCompletion">0%</strong></div>
+        <div class="stat-card"><h3>Decline Rate</h3><strong id="readinessDecline">0%</strong></div>
+        <div class="stat-card"><h3>Attendance Rate</h3><strong id="readinessAttendance">0%</strong></div>
+        <div class="stat-card"><h3>Average Completion</h3><strong id="readinessAverage">—</strong></div>
+        <div class="stat-card"><h3>Total Assignments</h3><strong id="readinessTotal">0</strong></div>
+    </div>
+
+    <p id="readinessRefreshStatus" class="muted">Loading deployment performance...</p>
+    <p id="readinessError" role="alert" style="color:#b42318;"></p>
+
+    <h3>State and LGA Deployment Performance</h3>
+    <div style="overflow-x:auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>State</th>
+                    <th>LGA</th>
+                    <th>Assignments</th>
+                    <th>Active</th>
+                    <th>Completed</th>
+                    <th>Declined</th>
+                    <th>Observers</th>
+                    <th>Completion Rate</th>
+                </tr>
+            </thead>
+            <tbody id="deploymentGeographyTable"></tbody>
+        </table>
+    </div>
+</section>
+
+<script>
+(() => {
+    'use strict';
+
+    const get = id => document.getElementById(id);
+
+    function renderGeography(rows) {
+        const target = get('deploymentGeographyTable');
+        if (!target) return;
+
+        target.replaceChildren();
+
+        if (!rows.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 8;
+            td.textContent = 'No deployment geography records available yet.';
+            tr.appendChild(td);
+            target.appendChild(tr);
+            return;
+        }
+
+        rows.forEach(item => {
+            const tr = document.createElement('tr');
+
+            [
+                item.state_code,
+                item.lga_code,
+                item.total_assignments,
+                item.active_assignments,
+                item.completed_assignments,
+                item.declined_assignments,
+                item.unique_observers,
+                Number(item.completion_rate || 0).toFixed(2) + '%'
+            ].forEach(value => {
+                const td = document.createElement('td');
+                td.textContent = value === null || value === undefined || value === ''
+                    ? '—'
+                    : String(value);
+                tr.appendChild(td);
+            });
+
+            target.appendChild(tr);
+        });
+    }
+
+    async function refreshDeploymentPerformance() {
+        const error = get('readinessError');
+        const status = get('readinessRefreshStatus');
+
+        if (error) error.textContent = '';
+
+        try {
+            const token = typeof getToken === 'function'
+                ? getToken()
+                : (
+                    localStorage.getItem('token') ||
+                    localStorage.getItem('authToken') ||
+                    ''
+                );
+
+            const response = await fetch(
+                '/api/observers/admin/deployment-intelligence',
+                {
+                    headers: {
+                        Accept: 'application/json',
+                        Authorization: 'Bearer ' + token
+                    }
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || 'Deployment performance could not be loaded.'
+                );
+            }
+
+            const metrics = data.deploymentReadiness || {};
+
+            get('readinessAcceptance').textContent =
+                Number(metrics.acceptance_rate || 0).toFixed(2) + '%';
+
+            get('readinessCompletion').textContent =
+                Number(metrics.completion_rate || 0).toFixed(2) + '%';
+
+            get('readinessDecline').textContent =
+                Number(metrics.decline_rate || 0).toFixed(2) + '%';
+
+            get('readinessAttendance').textContent =
+                Number(metrics.attendance_rate || 0).toFixed(2) + '%';
+
+            get('readinessAverage').textContent =
+                metrics.average_completion_hours === null ||
+                metrics.average_completion_hours === undefined
+                    ? '—'
+                    : Number(metrics.average_completion_hours).toFixed(1) + ' hrs';
+
+            get('readinessTotal').textContent =
+                Number(metrics.total_assignments || 0).toLocaleString();
+
+            renderGeography(data.deploymentGeography || []);
+
+            if (status) {
+                status.textContent =
+                    'Last updated: ' +
+                    new Date(data.generatedAt || Date.now()).toLocaleString();
+            }
+
+        } catch (err) {
+            console.error('Deployment performance:', err);
+            if (error) error.textContent = err.message;
+            if (status) status.textContent = 'Performance refresh unsuccessful.';
+        }
+    }
+
+    refreshDeploymentPerformance();
+    window.setInterval(refreshDeploymentPerformance, 60000);
+})();
+</script>
+
+</body>
+</html>

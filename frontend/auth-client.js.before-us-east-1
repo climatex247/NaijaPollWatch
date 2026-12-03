@@ -1,0 +1,10 @@
+import { createAuthClient } from '@neondatabase/auth';
+
+const NEON_AUTH_URL =
+  'https://ep-broad-sound-beins7sl.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth';
+
+const auth = createAuthClient(NEON_AUTH_URL);
+
+window.NPW_AUTH = auth;
+
+console.log('Naija Poll Watch authentication client initialized.');

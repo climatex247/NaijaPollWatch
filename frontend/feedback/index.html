@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feedback | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .feedback-wrap{max-width:850px;margin:30px auto;padding:20px}
+    .feedback-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:22px;margin-bottom:22px}
+    .feedback-card h2{margin-top:0}
+    .feedback-form label{display:block;font-weight:600;margin:15px 0 7px}
+    .feedback-form input,.feedback-form select,.feedback-form textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+    .feedback-form textarea{min-height:130px;resize:vertical}
+    .feedback-form button{margin-top:18px;padding:12px 22px;border:0;border-radius:8px;background:#0757a5;color:white;font-weight:700;cursor:pointer}
+    .feedback-form button:disabled{opacity:.6;cursor:wait}
+    .feedback-item{border-top:1px solid #e5e7eb;padding:16px 0}
+    .feedback-item:first-child{border-top:0}
+    .feedback-meta{display:flex;flex-wrap:wrap;gap:10px;color:#64748b;font-size:.88rem}
+    .feedback-status{display:inline-block;padding:4px 9px;border-radius:20px;background:#e0f2fe;color:#075985;font-size:.8rem}
+    .feedback-response{margin-top:12px;padding:12px;background:#f0fdf4;border-left:3px solid #16a34a;border-radius:5px}
+    .feedback-message{white-space:pre-wrap;overflow-wrap:anywhere}
+    .feedback-notice{padding:12px;border-radius:8px;margin:12px 0;display:none}
+    .feedback-notice.success{display:block;background:#dcfce7;color:#166534}
+    .feedback-notice.error{display:block;background:#fee2e2;color:#991b1b}
+    .muted{color:#64748b}
+  </style>
+</head>
+<body>
+  <main class="feedback-wrap">
+    <header>
+      <h1>Feedback Centre</h1>
+      <p class="muted">Share suggestions, report problems, or tell us about your experience with Naija Poll Watch.</p>
+    </header>
+
+    <section class="feedback-card">
+      <h2>Send feedback</h2>
+      <div id="feedbackNotice" class="feedback-notice" role="status"></div>
+
+      <form id="feedbackForm" class="feedback-form">
+        <label for="feedbackCategory">Feedback category</label>
+        <select id="feedbackCategory" required>
+          <option value="">Select a category</option>
+          <option value="suggestion">Suggestion</option>
+          <option value="complaint">Complaint</option>
+          <option value="bug">Report a technical problem</option>
+          <option value="experience">User experience</option>
+          <option value="other">Other</option>
+        </select>
+
+        <label for="feedbackSubject">Subject</label>
+        <input id="feedbackSubject" type="text" maxlength="160"
+               placeholder="Briefly describe your feedback" required>
+
+        <label for="feedbackMessage">Message</label>
+        <textarea id="feedbackMessage" maxlength="5000"
+                  placeholder="Write your feedback here..." required></textarea>
+
+        <button id="feedbackSubmit" type="submit">Submit feedback</button>
+      </form>
+    </section>
+
+    <section class="feedback-card">
+      <h2>My feedback history</h2>
+      <div id="feedbackHistory" aria-live="polite">
+        <p class="muted">Loading your feedback...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/feedback.js"></script>
+</body>
+</html>

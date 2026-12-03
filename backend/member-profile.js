@@ -1,0 +1,377 @@
+const { randomBytes } = require('node:crypto');
+const geo = require('nigeria-inec-geo');
+
+const ALLOWED_CATEGORIES = [
+    'Member',
+    'Journalist',
+    'Volunteer',
+    'Politician',
+    'Ward Leader',
+    'Women Leader',
+    'Youth Leader',
+    'Election Observer',
+    'Other'
+];
+
+function generateMembershipId() {
+    const year = new Date().getFullYear();
+    return `NPW-${year}-${randomBytes(6).toString('hex').toUpperCase()}`;
+}
+
+async function registerMemberProfileRoutes(app, getPool) {
+    const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
+
+    if (!jwksUrl) {
+        throw new Error('NEON_AUTH_JWKS_URL is missing');
+    }
+
+    const { createRemoteJWKSet, jwtVerify } = await import('jose');
+    const JWKS = createRemoteJWKSet(new URL(jwksUrl));
+
+    async function authenticateMember(req, res, next) {
+        try {
+            const authorization = req.headers.authorization || '';
+            const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+            if (!match) {
+                return res.status(401).json({
+                    success: false,
+                    message: 'Authentication required.'
+                });
+            }
+
+            const { payload } = await jwtVerify(match[1], JWKS);
+
+            if (!payload.sub) {
+                return res.status(401).json({
+                    success: false,
+                    message: 'Invalid authentication token.'
+                });
+            }
+
+            req.memberUserId = String(payload.sub);
+            next();
+        } catch (error) {
+            console.error('Member authentication failed:', error.message);
+
+            return res.status(401).json({
+                success: false,
+                message: 'Your session is invalid or expired. Please sign in again.'
+            });
+        }
+    }
+
+    const pool = getPool();
+
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS public.member_profiles (
+            user_id TEXT PRIMARY KEY,
+            membership_id TEXT NOT NULL UNIQUE,
+            full_name VARCHAR(160) NOT NULL,
+            phone VARCHAR(30) NOT NULL,
+            membership_category VARCHAR(40) NOT NULL,
+            state VARCHAR(100) NOT NULL,
+            lga VARCHAR(120) NOT NULL,
+            ward VARCHAR(120) NOT NULL,
+            polling_unit VARCHAR(180) NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+            CONSTRAINT member_category_check
+            CHECK (membership_category IN (
+                'Member',
+                'Journalist',
+                'Volunteer',
+                'Politician',
+                'Ward Leader',
+                'Women Leader',
+                'Youth Leader',
+                'Election Observer',
+                'Other'
+            ))
+        )
+    `);
+
+    await pool.query(`
+        ALTER TABLE public.member_profiles
+        ADD COLUMN IF NOT EXISTS state_code VARCHAR(2),
+        ADD COLUMN IF NOT EXISTS lga_code VARCHAR(2),
+        ADD COLUMN IF NOT EXISTS ward_code VARCHAR(2),
+        ADD COLUMN IF NOT EXISTS polling_unit_code VARCHAR(10)
+    `);
+
+    console.log('MEMBER PROFILES TABLE: READY');
+
+    app.post(
+        '/api/members/profile',
+        authenticateMember,
+        async (req, res) => {
+            try {
+                const {
+                    fullName,
+                    phone,
+                    category,
+                    stateCode,
+                    lgaCode,
+                    wardCode,
+                    pollingUnitCode,
+                    referralCode
+                } = req.body || {};
+
+                const clean = value =>
+                    typeof value === 'string' ? value.trim() : '';
+
+                const name = clean(fullName);
+                const cleanPhone = clean(phone);
+                const cleanCategory = clean(category);
+                const sc = clean(stateCode);
+                const lc = clean(lgaCode);
+                const wc = clean(wardCode);
+                const puc = clean(pollingUnitCode);
+
+                if (
+                    !name || !cleanPhone || !cleanCategory ||
+                    !sc || !lc || !wc || !puc
+                ) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Complete all membership and location fields.'
+                    });
+                }
+
+                if (name.length > 160 || cleanPhone.length > 30) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'A profile field exceeds its allowed length.'
+                    });
+                }
+
+                if (!ALLOWED_CATEGORIES.includes(cleanCategory)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Invalid membership category.'
+                    });
+                }
+
+                // Validate the complete location hierarchy against INEC data.
+                const state = geo.states().find(item => item.code === sc);
+
+                if (!state) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Invalid state selection.'
+                    });
+                }
+
+                const lga = geo.lgas({ state: state.name })
+                    .find(item => item.code === lc);
+
+                if (!lga) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Invalid LGA for the selected state.'
+                    });
+                }
+
+                const ward = geo.wards({
+                    state: state.name,
+                    lga: lga.name
+                }).find(item => item.code === wc);
+
+                if (!ward) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Invalid ward for the selected LGA.'
+                    });
+                }
+
+                const pollingUnit = geo.pollingUnits({
+                    state: state.name,
+                    lga: lga.name,
+                    ward: ward.name
+                }).find(item => item.code === puc);
+
+                if (!pollingUnit) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Invalid polling unit for the selected ward.'
+                    });
+                }
+
+                const cleanReferralCode =
+                    typeof referralCode === 'string'
+                        ? referralCode.trim().toUpperCase().slice(0, 32)
+                        : '';
+
+                if (!cleanReferralCode) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'A valid invitation referral code is required.'
+                    });
+                }
+
+                const db = getPool();
+                const createReferralWallet = require('./referral-wallet');
+                const referralWallet = createReferralWallet(db);
+                const referralCheck = await referralWallet.validateReferralCode(cleanReferralCode);
+
+                if (!referralCheck.valid) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'This invitation code is invalid. Please use a valid referral link.'
+                    });
+                }
+
+                const existing = await db.query(
+                    `SELECT membership_id
+                     FROM public.member_profiles
+                     WHERE user_id = $1`,
+                    [req.memberUserId]
+                );
+
+                const membershipId =
+                    existing.rows[0]?.membership_id ||
+                    generateMembershipId();
+
+                const result = await db.query(
+                    `INSERT INTO public.member_profiles (
+                        user_id,
+                        membership_id,
+                        full_name,
+                        phone,
+                        membership_category,
+                        state,
+                        lga,
+                        ward,
+                        polling_unit,
+                        state_code,
+                        lga_code,
+                        ward_code,
+                        polling_unit_code
+                    )
+                    VALUES (
+                        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
+                    )
+                    ON CONFLICT (user_id)
+                    DO UPDATE SET
+                        full_name = EXCLUDED.full_name,
+                        phone = EXCLUDED.phone,
+                        membership_category = EXCLUDED.membership_category,
+                        state = EXCLUDED.state,
+                        lga = EXCLUDED.lga,
+                        ward = EXCLUDED.ward,
+                        polling_unit = EXCLUDED.polling_unit,
+                        state_code = EXCLUDED.state_code,
+                        lga_code = EXCLUDED.lga_code,
+                        ward_code = EXCLUDED.ward_code,
+                        polling_unit_code = EXCLUDED.polling_unit_code,
+                        updated_at = NOW()
+                    RETURNING
+                        membership_id,
+                        full_name,
+                        phone,
+                        membership_category,
+                        state,
+                        lga,
+                        ward,
+                        polling_unit,
+                        state_code,
+                        lga_code,
+                        ward_code,
+                        polling_unit_code,
+                        created_at,
+                        updated_at`,
+                    [
+                        req.memberUserId,
+                        membershipId,
+                        name,
+                        cleanPhone,
+                        cleanCategory,
+                        state.name,
+                        lga.name,
+                        ward.name,
+                        pollingUnit.name,
+                        sc,
+                        lc,
+                        wc,
+                        puc
+                    ]
+                );
+                // Referral attribution is required; failures are not ignored.
+                await referralWallet.registerReferral(
+                    req.memberUserId,
+                    cleanReferralCode
+                );
+
+                return res.json({
+                    success: true,
+                    message: 'Membership profile saved successfully.',
+                    profile: result.rows[0]
+                });
+
+            } catch (error) {
+                console.error('Profile save failed:', error.message);
+
+                return res.status(500).json({
+                    success: false,
+                    message: 'Unable to save membership profile.'
+                });
+            }
+        }
+    );
+
+    app.get(
+        '/api/members/profile',
+        authenticateMember,
+        async (req, res) => {
+            try {
+                const result = await getPool().query(
+                    `SELECT
+                        membership_id,
+                        full_name,
+                        phone,
+                        membership_category,
+                        state,
+                        lga,
+                        ward,
+                        polling_unit,
+                        state_code,
+                        lga_code,
+                        ward_code,
+                        polling_unit_code,
+                        created_at,
+                        updated_at
+                     FROM public.member_profiles
+                     WHERE user_id = $1`,
+                    [req.memberUserId]
+                );
+
+                if (!result.rows.length) {
+                    return res.status(404).json({
+                        success: false,
+                        message: 'Membership profile not found.'
+                    });
+                }
+
+                return res.json({
+                    success: true,
+                    profile: result.rows[0]
+                });
+
+            } catch (error) {
+                console.error('Profile retrieval failed:', error.message);
+
+                return res.status(500).json({
+                    success: false,
+                    message: 'Unable to retrieve membership profile.'
+                });
+            }
+        }
+    );
+    return {
+        authenticate: authenticateMember,
+        getUserId: (req) => req.memberUserId
+    };
+}
+
+module.exports = { registerMemberProfileRoutes };

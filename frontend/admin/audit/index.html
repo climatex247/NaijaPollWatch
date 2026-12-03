@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Audit Logs | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f4f7fb;color:#172033;font-family:Arial,sans-serif}
+    .wrap{max-width:1250px;margin:auto;padding:24px}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+    h1{margin:0;font-size:25px}
+    .muted{color:#697386;font-size:13px}
+    .card{background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:18px;margin-top:20px}
+    .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+    input,select,button{font:inherit;padding:11px;border:1px solid #d8dee8;border-radius:8px}
+    button{background:#0755a5;color:white;border:0;cursor:pointer}
+    button.secondary{background:#e9f1fa;color:#174d80}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .table-wrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse;min-width:760px}
+    th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #edf0f4;font-size:13px}
+    th{color:#596579;background:#f8fafc}
+    .badge{display:inline-block;padding:5px 8px;border-radius:20px;background:#eaf2fc;color:#14528e;font-size:11px}
+    .detail{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fc;padding:12px;border-radius:8px;font-size:13px}
+    .empty{text-align:center;padding:30px;color:#697386}
+    .pagination{display:flex;justify-content:flex-end;gap:10px;margin-top:15px}
+    a{color:#0755a5;text-decoration:none}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="top">
+      <div>
+        <h1>Administrative Audit Logs</h1>
+        <p class="muted">Review administrative actions and platform changes.</p>
+      </div>
+      <a href="/admin/">← Admin dashboard</a>
+    </div>
+
+    <section class="card">
+      <div class="filters">
+        <input id="adminFilter" placeholder="Administrator email or ID">
+        <input id="actionFilter" placeholder="Action or event type">
+        <input id="fromDate" type="date" aria-label="From date">
+        <input id="toDate" type="date" aria-label="To date">
+        <button id="applyFilters">Apply filters</button>
+        <button id="clearFilters" class="secondary">Clear</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="top">
+        <div>
+          <strong>Activity history</strong>
+          <p class="muted" id="resultCount">Loading records…</p>
+        </div>
+        <button id="refreshLogs" class="secondary">Refresh</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date and time</th>
+              <th>Administrator</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>IP address</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="auditRows">
+            <tr><td colspan="6" class="empty">Loading audit logs…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button id="previousPage" class="secondary" disabled>Previous</button>
+        <span id="pageLabel" class="muted">Page 1</span>
+        <button id="nextPage" class="secondary">Next</button>
+      </div>
+    </section>
+
+    <section class="card" id="detailPanel" hidden>
+      <div class="top">
+        <strong>Audit event details</strong>
+        <button id="closeDetails" class="secondary">Close</button>
+      </div>
+      <div id="eventDetails" class="detail"></div>
+    </section>
+  </main>
+  <script src="/assets/auth-client.js"></script>
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/admin-audit.js"></script>
+</body>
+</html>

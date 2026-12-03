@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Community | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .community-wrap{max-width:850px;margin:30px auto;padding:18px}
+    .community-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px;margin-bottom:18px}
+    .community-card textarea{width:100%;min-height:110px;resize:vertical;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+    .community-card input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;margin:8px 0}
+    .community-button{padding:10px 16px;border:0;border-radius:8px;background:#0757a5;color:white;font-weight:700;cursor:pointer}
+    .community-button:disabled{opacity:.6;cursor:wait}
+    .community-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
+    .community-secondary{background:#e8eef6;color:#123}
+    .community-meta{font-size:.85rem;color:#64748b;margin:8px 0}
+    .community-post-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+    .community-comments{margin-top:16px;padding-top:12px;border-top:1px solid #e5e7eb}
+    .community-comment{padding:10px;background:#f8fafc;border-radius:8px;margin:8px 0}
+    .community-comment-form{display:flex;gap:8px;margin-top:12px}
+    .community-comment-form input{flex:1;min-width:0;margin:0}
+    .community-notice{display:none;padding:12px;border-radius:8px;margin:12px 0}
+    .community-notice.error{display:block;background:#fee2e2;color:#991b1b}
+    .community-notice.success{display:block;background:#dcfce7;color:#166534}
+    .community-empty{color:#64748b;text-align:center;padding:24px}
+    .community-author{font-weight:700}
+  </style>
+</head>
+<body>
+  <main class="community-wrap">
+    <header>
+      <h1>Naija Poll Watch Community</h1>
+      <p>Connect with other members, share ideas, and discuss election matters responsibly.</p>
+    </header>
+
+    <div id="communityNotice" class="community-notice" role="status"></div>
+
+    <section class="community-card">
+      <h2>Create a post</h2>
+      <form id="communityPostForm">
+        <textarea id="communityPostText" maxlength="5000"
+          placeholder="What would you like to share with the community?" required></textarea>
+        <div class="community-actions">
+          <button class="community-button" id="communityPostButton" type="submit">Publish post</button>
+          <span class="community-meta">Maximum 5,000 characters</span>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Community feed</h2>
+      <div id="communityFeed" aria-live="polite">
+        <p class="community-empty">Loading community posts...</p>
+      </div>
+      <button id="communityLoadMore" class="community-button community-secondary" type="button" hidden>
+        Load more
+      </button>
+    </section>
+  </main>
+
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/community.js"></script>
+</body>
+</html>

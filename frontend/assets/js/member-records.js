@@ -1,0 +1,147 @@
+(() => {
+  const recordsContainer = document.getElementById("memberRecords");
+  const activityContainer = document.getElementById("memberActivity");
+  const notice = document.getElementById("recordsNotice");
+
+  function showError(message) {
+    notice.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "notice error";
+    box.textContent = message;
+    notice.appendChild(box);
+  }
+
+  function safeDate(value) {
+    if (!value) return "Date unavailable";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? "Date unavailable"
+      : date.toLocaleString();
+  }
+
+  function makeRecord(label, value) {
+    const card = document.createElement("article");
+    card.className = "record-card";
+
+    const heading = document.createElement("div");
+    heading.className = "record-label";
+    heading.textContent = label;
+
+    const content = document.createElement("div");
+    content.className = "record-value";
+    content.textContent =
+      value === null || value === undefined || value === ""
+        ? "Not available"
+        : String(value);
+
+    card.append(heading, content);
+    return card;
+  }
+
+  function renderRecords(data) {
+    recordsContainer.innerHTML = "";
+
+    const user = data.member || data.user || data.profile || data;
+
+    const fields = [
+      ["Full Name", user.name || user.full_name],
+      ["Email Address", user.email],
+      ["Phone Number", user.phone || user.phone_number],
+      ["Membership Number", user.membership_number || user.member_number],
+      ["Role", user.role || user.member_role],
+      ["State", user.state],
+      ["Local Government", user.local_government || user.lga],
+      ["Ward", user.ward],
+      ["Polling Unit", user.polling_unit],
+      ["Membership Status", user.status || user.membership_status],
+      ["Date Joined", safeDate(user.created_at || user.joined_at)]
+    ];
+
+    let rendered = 0;
+
+    fields.forEach(([label, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        recordsContainer.appendChild(makeRecord(label, value));
+        rendered++;
+      }
+    });
+
+    if (!rendered) {
+      recordsContainer.innerHTML =
+        '<p class="empty">No membership information is available yet.</p>';
+    }
+  }
+
+  function renderActivity(data) {
+    activityContainer.innerHTML = "";
+
+    const activities = Array.isArray(data)
+      ? data
+      : data.activities || data.records || data.items || [];
+
+    if (!activities.length) {
+      activityContainer.textContent = "No activity has been recorded yet.";
+      activityContainer.className = "empty";
+      return;
+    }
+
+    activities.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "activity-item";
+
+      const title = document.createElement("strong");
+      title.textContent =
+        item.title || item.activity_type || item.action || "Account activity";
+
+      const description = document.createElement("p");
+      description.textContent =
+        item.description || item.details || item.message || "";
+
+      const date = document.createElement("div");
+      date.className = "activity-date";
+      date.textContent = safeDate(
+        item.created_at || item.activity_date || item.date
+      );
+
+      row.append(title, description, date);
+
+      if (item.status) {
+        const status = document.createElement("span");
+        status.className = "status";
+        status.textContent = item.status;
+        row.appendChild(status);
+      }
+
+      activityContainer.appendChild(row);
+    });
+  }
+
+  async function loadRecords() {
+    try {
+      const data = await window.NPW_API.get("/api/member-records");
+      renderRecords(data);
+    } catch (error) {
+      recordsContainer.innerHTML = "";
+      showError(error.message || "Unable to load membership records.");
+    }
+  }
+
+  async function loadActivity() {
+    try {
+      const data = await window.NPW_API.get("/api/member-records/activity");
+      renderActivity(data);
+    } catch (error) {
+      activityContainer.textContent =
+        error.message || "Unable to load activity.";
+      activityContainer.className = "empty";
+    }
+  }
+
+  if (!window.NPW_API) {
+    showError("The Naija Poll Watch API client could not be loaded.");
+    return;
+  }
+
+  loadRecords();
+  loadActivity();
+})();

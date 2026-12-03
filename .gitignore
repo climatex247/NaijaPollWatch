@@ -1,0 +1,32 @@
+.neon
+node_modules/
+.env.local
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Logs and backups
+*.log
+*.backup
+backups/
+# Local backup files
+*.backup
+*.backup-*
+*.referral-backup
+*.before-*
+*.before-*
+*backup*
+
+# Exclude embedded translation repository
+translation-work/reference/apertium-fub-eng/
+
+# Exclude embedded translation repository
+translation-work/reference/apertium-fub-eng/
+
+# Exclude embedded translation repository
+translation-work/reference/apertium-fub-eng/

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observer Deployment | Naija Poll Watch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;color:#172033;font-family:Arial,sans-serif}
+header{background:#092d55;color:white;padding:22px 5%}
+header h1{margin:0;font-size:22px}
+header p{color:#cbd9e9;font-size:13px}
+main{max-width:1250px;margin:25px auto;padding:0 16px}
+.panel{background:white;padding:22px;border-radius:12px;margin-bottom:20px;box-shadow:0 3px 12px #1720330d}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:13px}
+label{font-size:13px;font-weight:bold;display:block;margin-bottom:6px}
+input,textarea,select{width:100%;padding:11px;border:1px solid #d5dce6;border-radius:7px;font:inherit}
+textarea{min-height:85px;resize:vertical}
+button{padding:11px 17px;border:0;border-radius:7px;background:#0c477e;color:white;cursor:pointer}
+button:hover{background:#07335c}
+.submit{margin-top:17px}
+.table-wrap{overflow-x:auto}
+table{width:100%;min-width:850px;border-collapse:collapse}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e7edf3;font-size:13px}
+th{background:#f5f8fc}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+.filters input,.filters select{width:auto;min-width:150px}
+.status{font-weight:bold}
+#message{margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>Naija Poll Watch</h1>
+<p>Election Observer Deployment and Assignment Centre</p>
+</header>
+
+<main>
+<section class="panel">
+<h2>Create Observer Assignment</h2>
+<p>Assign an existing registered member to an election monitoring location.</p>
+
+<form id="assignmentForm">
+<div class="form-grid">
+<div>
+<label>Observer User ID *</label>
+<input name="observerUserId" required placeholder="Registered member user ID">
+</div>
+<div>
+<label>Assignment Title *</label>
+<input name="assignmentTitle" required maxlength="200" placeholder="e.g. Polling Unit Observer">
+</div>
+<div>
+<label>Election</label>
+<input name="electionName" placeholder="Election name">
+</div>
+<div>
+<label>State Code *</label>
+<input name="stateCode" required placeholder="State code">
+</div>
+<div>
+<label>LGA Code *</label>
+<input name="lgaCode" required placeholder="LGA code">
+</div>
+<div>
+<label>Ward Code</label>
+<input name="wardCode" placeholder="Ward code">
+</div>
+<div>
+<label>Polling Unit Code</label>
+<input name="pollingUnitCode" placeholder="Polling unit code">
+</div>
+<div>
+<label>Scheduled Start</label>
+<input name="scheduledStart" type="datetime-local">
+</div>
+<div>
+<label>Scheduled End</label>
+<input name="scheduledEnd" type="datetime-local">
+</div>
+</div>
+
+<div style="margin-top:14px">
+<label>Observer Instructions</label>
+<textarea name="instructions" placeholder="Describe the observer's responsibilities and reporting instructions."></textarea>
+</div>
+
+<button class="submit" type="submit">Create Assignment</button>
+<div id="message"></div>
+</form>
+</section>
+
+<section class="panel">
+<h2>Observer Deployment Register</h2>
+<div class="filters">
+<select id="statusFilter">
+<option value="">All statuses</option>
+<option value="assigned">Assigned</option>
+<option value="accepted">Accepted</option>
+<option value="declined">Declined</option>
+<option value="in_progress">In progress</option>
+<option value="completed">Completed</option>
+<option value="cancelled">Cancelled</option>
+</select>
+<input id="stateFilter" placeholder="State code">
+<input id="lgaFilter" placeholder="LGA code">
+<button onclick="loadAssignments()">Filter</button>
+<button onclick="clearFilters()">Clear</button>
+</div>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Reference</th><th>Observer ID</th><th>Assignment</th>
+<th>State</th><th>LGA</th><th>Ward</th><th>Polling Unit</th>
+<th>Schedule</th><th>Status</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="assignmentRows">
+<tr><td colspan="10">Loading assignments...</td></tr>
+</tbody>
+</table>
+</div>
+<div class="filters">
+<button onclick="changePage(-1)">Previous</button>
+<span id="pageInfo">Page 1</span>
+<button onclick="changePage(1)">Next</button>
+</div>
+</section>
+</main>
+
+<script src="/auth-client.js"></script>
+<script>
+let page=0;
+const pageSize=1000;
+
+async function token(){
+    if(window.NPW_AUTH?.getJWTToken){
+        const t=await window.NPW_AUTH.getJWTToken();
+        if(t)return t;
+    }
+    return sessionStorage.getItem('npw_token') ||
+        sessionStorage.getItem('accessToken') ||
+        localStorage.getItem('npw_token') ||
+        localStorage.getItem('accessToken') ||
+        localStorage.getItem('authToken') ||
+        localStorage.getItem('token');
+}
+
+async function api(path,options={}){
+    const t=await token();
+    const response=await fetch(path,{
+        ...options,
+        headers:{
+            ...(options.body?{'Content-Type':'application/json'}:{}),
+            ...(t?{Authorization:'Bearer '+t}:{}),
+            ...(options.headers||{})
+        }
+    });
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.message||'Request failed');
+    return data;
+}
+
+const form=document.getElementById('assignmentForm');
+
+form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const message=document.getElementById('message');
+    const values=Object.fromEntries(new FormData(form).entries());
+
+    if(values.scheduledStart)
+        values.scheduledStart=new Date(values.scheduledStart).toISOString();
+    else delete values.scheduledStart;
+
+    if(values.scheduledEnd)
+        values.scheduledEnd=new Date(values.scheduledEnd).toISOString();
+    else delete values.scheduledEnd;
+
+    try{
+        const result=await api('/api/admin/observer-assignments',{
+            method:'POST',
+            body:JSON.stringify(values)
+        });
+        message.textContent='Assignment created: '+result.assignment.assignment_reference;
+        message.style.color='green';
+        form.reset();
+        page=0;
+        await loadAssignments();
+    }catch(error){
+        message.textContent=error.message;
+        message.style.color='red';
+    }
+});
+
+async function loadAssignments(){
+    const params=new URLSearchParams({
+        limit:pageSize,
+        offset:page*pageSize
+    });
+    const status=document.getElementById('statusFilter').value;
+    const state=document.getElementById('stateFilter').value.trim();
+    const lga=document.getElementById('lgaFilter').value.trim();
+
+    if(status)params.set('status',status);
+    if(state)params.set('stateCode',state);
+    if(lga)params.set('lgaCode',lga);
+
+    try{
+        const data=await api('/api/admin/observer-assignments?'+params);
+        const rows=document.getElementById('assignmentRows');
+
+        rows.innerHTML=data.assignments.length ?
+            data.assignments.map(a=>`
+            <tr>
+              <td>${a.assignment_reference}</td>
+              <td>${a.observer_user_id}</td>
+              <td>${a.assignment_title}</td>
+              <td>${a.state_code}</td>
+              <td>${a.lga_code}</td>
+              <td>${a.ward_code||'—'}</td>
+              <td>${a.polling_unit_code||'—'}</td>
+              <td>${a.scheduled_start?new Date(a.scheduled_start).toLocaleString():'Not scheduled'}</td>
+              <td class="status">${a.status.replaceAll('_',' ')}</td>
+              <td>
+                <select id="status-${a.id}">
+                  <option value="">Change status</option>
+                  <option value="assigned">Assigned</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <button onclick="updateAssignment(${a.id})">Save</button>
+              </td>
+            </tr>`).join('') :
+            '<tr><td colspan="10">No assignments found.</td></tr>';
+
+        document.getElementById('pageInfo').textContent='Page '+(page+1);
+    }catch(error){
+        document.getElementById('assignmentRows').innerHTML=
+            '<tr><td colspan="10">'+error.message+'</td></tr>';
+    }
+}
+
+async function updateAssignment(id){
+    const status=document.getElementById('status-'+id).value;
+    if(!status)return;
+    try{
+        await api('/api/admin/observer-assignments/'+id,{
+            method:'PATCH',
+            body:JSON.stringify({status})
+        });
+        await loadAssignments();
+    }catch(error){alert(error.message);}
+}
+
+function changePage(direction){
+    page=Math.max(0,page+direction);
+    loadAssignments();
+}
+function clearFilters(){
+    document.getElementById('statusFilter').value='';
+    document.getElementById('stateFilter').value='';
+    document.getElementById('lgaFilter').value='';
+    page=0;
+    loadAssignments();
+}
+
+loadAssignments();
+</script>
+</body>
+</html>

@@ -1,0 +1,735 @@
+const express = require('express');
+
+function createAdminRouter(pool, authenticate, getUserId) {
+  if (!pool || !authenticate || !getUserId) {
+    throw new Error('Admin module requires database and authentication');
+  }
+
+  const router = express.Router();
+  router.use(authenticate);
+
+  async function requireAdmin(req, res, next) {
+    try {
+      const result = await pool.query(
+        `SELECT role FROM admin_roles WHERE user_id = $1`,
+        [getUserId(req)]
+      );
+
+      if (!result.rowCount) {
+        return res.status(403).json({ error: 'Administrator access required' });
+      }
+
+      req.adminRole = result.rows[0].role;
+      next();
+    } catch (error) {
+      console.error('Admin authorization:', error);
+      res.status(500).json({ error: 'Could not verify administrator access' });
+    }
+  }
+
+  router.use(requireAdmin);
+
+  router.post('/referral-link', async (req, res) => {
+    try {
+      const wallet = require('./referral-wallet')(pool);
+      const code = await wallet.ensureReferralCode(String(getUserId(req)));
+      const base = (process.env.FRONTEND_URL || process.env.APP_URL ||
+        `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+      res.json({
+        success: true,
+        referral_code: code,
+        referral_link: `${base}/register?ref=${encodeURIComponent(code)}`
+      });
+    } catch (error) {
+      console.error('Founder invitation link:', error);
+      res.status(500).json({ success: false, error: 'Could not create invitation link' });
+    }
+  });
+
+  router.get('/referrals', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT id, referrer_id, referred_user_id, referral_code, status, created_at
+         FROM referrals ORDER BY created_at DESC LIMIT 500`
+      );
+      res.json({ success: true, referrals: result.rows });
+    } catch (error) {
+      console.error('Admin referrals:', error);
+      res.status(500).json({ success: false, error: 'Could not load referrals' });
+    }
+  });
+
+
+  router.get('/dashboard', async (req, res) => {
+    try {
+      const queries = await Promise.all([
+        pool.query('SELECT COUNT(*)::int AS total FROM referrals'),
+        pool.query('SELECT COUNT(*)::int AS total FROM member_feedback'),
+        pool.query('SELECT COUNT(*)::int AS total FROM community_posts WHERE deleted_at IS NULL'),
+        pool.query("SELECT COUNT(*)::int AS total FROM election_reports WHERE status = 'submitted'"),
+        pool.query("SELECT COUNT(*)::int AS total FROM election_reports WHERE status = 'under_review'"),
+        pool.query("SELECT COUNT(*)::int AS total FROM reward_redemptions WHERE status = 'pending'"),
+        pool.query("SELECT COUNT(*)::int AS total FROM content_moderation WHERE status = 'pending'")
+      ]);
+
+      res.json({
+        dashboard: {
+          referrals: queries[0].rows[0].total,
+          feedback: queries[1].rows[0].total,
+          communityPosts: queries[2].rows[0].total,
+          newElectionReports: queries[3].rows[0].total,
+          reportsUnderReview: queries[4].rows[0].total,
+          pendingRedemptions: queries[5].rows[0].total,
+          moderationQueue: queries[6].rows[0].total
+        }
+      });
+    } catch (error) {
+      console.error('Admin dashboard:', error);
+      res.status(500).json({ error: 'Could not load dashboard' });
+    }
+  });
+
+  router.get('/election-reports', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT id, report_reference, election_type, state, lga,
+                incident_category, status, created_at
+         FROM election_reports
+         ORDER BY created_at DESC LIMIT 100`
+      );
+
+      res.json({ reports: result.rows });
+    } catch (error) {
+      res.status(500).json({ error: 'Could not load election reports' });
+    }
+  });
+
+  router.patch('/election-reports/:id/status', async (req, res) => {
+    const allowed = ['under_review', 'verified', 'rejected', 'resolved'];
+    const { status, notes } = req.body || {};
+
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: 'Invalid report status' });
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const updated = await client.query(
+        `UPDATE election_reports
+         SET status = $1, admin_notes = $2, updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, user_id, report_reference, status`,
+        [status, typeof notes === 'string' ? notes.slice(0, 5000) : null, req.params.id]
+      );
+
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Report not found' });
+      }
+
+      const report = updated.rows[0];
+
+      await client.query(
+        `INSERT INTO admin_audit_log
+         (admin_id, action, target_type, target_id, details)
+         VALUES ($1, 'update_election_report', 'election_report', $2, $3)`,
+        [getUserId(req), report.id, JSON.stringify({ status })]
+      );
+
+      await client.query(
+        `INSERT INTO notifications
+         (user_id, title, message, notification_type, reference_id)
+         VALUES ($1, $2, $3, 'election_report', $4)`,
+        [
+          report.user_id,
+          'Election report updated',
+          `Your report ${report.report_reference} is now ${status.replace('_', ' ')}.`,
+          report.report_reference
+        ]
+      );
+
+      await client.query('COMMIT');
+      res.json({ success: true, report });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      console.error('Report status update:', error);
+      res.status(500).json({ error: 'Could not update report' });
+    } finally {
+      client.release();
+    }
+  });
+
+  router.get('/feedback', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT id, user_id, category, subject, message, status, created_at
+         FROM member_feedback
+         ORDER BY created_at DESC LIMIT 100`
+      );
+
+      res.json({ feedback: result.rows });
+    } catch (error) {
+      res.status(500).json({ error: 'Could not load feedback' });
+    }
+  });
+
+  router.patch('/feedback/:id', async (req, res) => {
+    const { status, response } = req.body || {};
+    const allowed = ['reviewing', 'responded', 'closed'];
+
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: 'Invalid feedback status' });
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const updated = await client.query(
+        `UPDATE member_feedback
+         SET status = $1, admin_response = $2, updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, user_id, subject`,
+        [status, typeof response === 'string' ? response.slice(0, 5000) : null, req.params.id]
+      );
+
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Feedback not found' });
+      }
+
+      const item = updated.rows[0];
+
+      await client.query(
+        `INSERT INTO notifications
+         (user_id, title, message, notification_type, reference_id)
+         VALUES ($1, 'Feedback update', $2, 'feedback', $3)`,
+        [item.user_id, `Your feedback "${item.subject}" has been updated.`, item.id]
+      );
+
+      await client.query(
+        `INSERT INTO admin_audit_log
+         (admin_id, action, target_type, target_id, details)
+         VALUES ($1, 'update_feedback', 'feedback', $2, $3)`,
+        [getUserId(req), item.id, JSON.stringify({ status })]
+      );
+
+      await client.query('COMMIT');
+      res.json({ success: true });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      console.error('Feedback update:', error);
+      res.status(500).json({ error: 'Could not update feedback' });
+    } finally {
+      client.release();
+    }
+  });
+
+
+  // ============================================================
+  // Financial administration is restricted to admin and super_admin.
+  router.use(['/reward-rates', '/redemptions'], (req, res, next) => {
+    if (!['admin', 'super_admin'].includes(req.adminRole)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Administrator privileges are insufficient for reward management.'
+      });
+    }
+    next();
+  });
+
+  // REWARD RATE MANAGEMENT
+  // ============================================================
+
+  router.get('/reward-rates', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT id, reward_type, points_required, reward_value,
+                active, updated_at
+         FROM reward_rates
+         ORDER BY reward_type, points_required, updated_at DESC`
+      );
+
+      res.json({ success: true, rates: result.rows });
+    } catch (error) {
+      console.error('Admin reward rates:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Could not load reward rates.'
+      });
+    }
+  });
+
+  router.post('/reward-rates', async (req, res) => {
+    const body = req.body || {};
+    const rewardType = body.reward_type;
+    const points = Number(body.points_required);
+    const value = Number(body.reward_value);
+
+    if (
+      !['airtime', 'data', 'bank'].includes(rewardType) ||
+      !Number.isSafeInteger(points) ||
+      points <= 0 ||
+      !Number.isFinite(value) ||
+      value <= 0 ||
+      value > 100000000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide a valid reward type, positive whole-number points and positive reward value.'
+      });
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const result = await client.query(
+        `INSERT INTO reward_rates
+           (reward_type, points_required, reward_value, active, updated_at)
+         VALUES ($1, $2, $3, TRUE, NOW())
+         RETURNING id, reward_type, points_required, reward_value,
+                   active, updated_at`,
+        [rewardType, points, value]
+      );
+
+      const rate = result.rows[0];
+
+      await client.query(
+        `INSERT INTO admin_audit_log
+           (admin_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, 'reward_rate.created', 'reward_rate', $2, $3::jsonb, $4)`,
+        [
+          String(getUserId(req)),
+          rate.id,
+          JSON.stringify({
+            reward_type: rewardType,
+            points_required: points,
+            reward_value: value
+          }),
+          req.ip || null
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      res.status(201).json({
+        success: true,
+        message: 'Reward rate created.',
+        rate
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Create reward rate:', error);
+
+      res.status(500).json({
+        success: false,
+        message: 'Could not create reward rate.'
+      });
+    } finally {
+      client.release();
+    }
+  });
+
+  router.patch('/reward-rates/:id', async (req, res) => {
+    const body = req.body || {};
+    const hasPoints = Object.prototype.hasOwnProperty.call(body, 'points_required');
+    const hasValue = Object.prototype.hasOwnProperty.call(body, 'reward_value');
+    const hasActive = Object.prototype.hasOwnProperty.call(body, 'active');
+
+    if (!hasPoints && !hasValue && !hasActive) {
+      return res.status(400).json({
+        success: false,
+        message: 'Supply points_required, reward_value or active.'
+      });
+    }
+
+    if (
+      hasPoints &&
+      (!Number.isSafeInteger(Number(body.points_required)) ||
+       Number(body.points_required) <= 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Points required must be a positive whole number.'
+      });
+    }
+
+    if (
+      hasValue &&
+      (!Number.isFinite(Number(body.reward_value)) ||
+       Number(body.reward_value) <= 0 ||
+       Number(body.reward_value) > 100000000)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Reward value must be positive and valid.'
+      });
+    }
+
+    if (hasActive && typeof body.active !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        message: 'Active must be true or false.'
+      });
+    }
+
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const updated = await client.query(
+        `UPDATE reward_rates
+         SET points_required = CASE WHEN $2 THEN $3 ELSE points_required END,
+             reward_value = CASE WHEN $4 THEN $5 ELSE reward_value END,
+             active = CASE WHEN $6 THEN $7 ELSE active END,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, reward_type, points_required, reward_value,
+                   active, updated_at`,
+        [
+          req.params.id,
+          hasPoints,
+          hasPoints ? Number(body.points_required) : null,
+          hasValue,
+          hasValue ? Number(body.reward_value) : null,
+          hasActive,
+          hasActive ? body.active : null
+        ]
+      );
+
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({
+          success: false,
+          message: 'Reward rate not found.'
+        });
+      }
+
+      const rate = updated.rows[0];
+
+      await client.query(
+        `INSERT INTO admin_audit_log
+           (admin_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, 'reward_rate.updated', 'reward_rate', $2, $3::jsonb, $4)`,
+        [
+          String(getUserId(req)),
+          rate.id,
+          JSON.stringify({
+            points_required: rate.points_required,
+            reward_value: rate.reward_value,
+            active: rate.active
+          }),
+          req.ip || null
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      res.json({
+        success: true,
+        message: 'Reward rate updated.',
+        rate
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Update reward rate:', error);
+
+      res.status(500).json({
+        success: false,
+        message: 'Could not update reward rate.'
+      });
+    } finally {
+      client.release();
+    }
+  });
+
+  // ============================================================
+  // REDEMPTION QUEUE
+  // ============================================================
+
+  router.get('/redemptions', async (req, res) => {
+    try {
+      const allowedStatuses = [
+        'pending', 'processing', 'completed', 'failed', 'reversed'
+      ];
+
+      const status = req.query.status;
+
+      if (status && !allowedStatuses.includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid redemption status.'
+        });
+      }
+
+      const values = [];
+      let where = '';
+
+      if (status) {
+        values.push(status);
+        where = 'WHERE rr.status = $1';
+      }
+
+      const result = await pool.query(
+        `SELECT rr.id, rr.user_id, rr.reward_type,
+                rr.points_spent, rr.reward_value,
+                rr.recipient_details, rr.status,
+                rr.provider_reference, rr.created_at, rr.updated_at,
+                COALESCE(mp.full_name, 'Member') AS member_name
+         FROM reward_redemptions rr
+         LEFT JOIN public.member_profiles mp
+           ON mp.user_id = rr.user_id
+         ${where}
+         ORDER BY rr.created_at DESC
+         LIMIT 200`,
+        values
+      );
+
+      res.json({
+        success: true,
+        redemptions: result.rows
+      });
+    } catch (error) {
+      console.error('Admin redemption queue:', error);
+
+      res.status(500).json({
+        success: false,
+        message: 'Could not load redemption requests.'
+      });
+    }
+  });
+
+  // Status transitions:
+  // pending -> processing
+  // pending -> failed
+  // processing -> completed
+  // processing -> failed
+  //
+  // Failed requests receive one wallet reversal.
+
+  router.patch('/redemptions/:id/status', async (req, res) => {
+    const body = req.body || {};
+    const newStatus = body.status;
+
+    if (!['processing', 'completed', 'failed'].includes(newStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Status must be processing, completed or failed.'
+      });
+    }
+
+    const providerReference =
+      typeof body.provider_reference === 'string'
+        ? body.provider_reference.trim().slice(0, 200)
+        : null;
+
+    const adminNotes =
+      typeof body.notes === 'string'
+        ? body.notes.trim().slice(0, 2000)
+        : '';
+
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const locked = await client.query(
+        `SELECT id, user_id, reward_type, points_spent,
+                reward_value, status
+         FROM reward_redemptions
+         WHERE id = $1
+         FOR UPDATE`,
+        [req.params.id]
+      );
+
+      if (!locked.rowCount) {
+        await client.query('ROLLBACK');
+
+        return res.status(404).json({
+          success: false,
+          message: 'Redemption request not found.'
+        });
+      }
+
+      const redemption = locked.rows[0];
+
+      const validTransition =
+        (redemption.status === 'pending' &&
+          ['processing', 'failed'].includes(newStatus)) ||
+        (redemption.status === 'processing' &&
+          ['completed', 'failed'].includes(newStatus));
+
+      if (!validTransition) {
+        await client.query('ROLLBACK');
+
+        return res.status(409).json({
+          success: false,
+          message: `Cannot change redemption from ${redemption.status} to ${newStatus}.`
+        });
+      }
+
+      if (newStatus === 'completed' && !providerReference) {
+        await client.query('ROLLBACK');
+
+        return res.status(400).json({
+          success: false,
+          message: 'A provider reference is required to mark a reward completed.'
+        });
+      }
+
+      const updated = await client.query(
+        `UPDATE reward_redemptions
+         SET status = $2,
+             provider_reference = CASE
+               WHEN $3::text IS NOT NULL THEN $3
+               ELSE provider_reference
+             END,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, user_id, reward_type, points_spent,
+                   reward_value, status, provider_reference, updated_at`,
+        [redemption.id, newStatus, providerReference]
+      );
+
+      // Rejection/failure refunds the original points.
+      // The unique reference prevents duplicate refund entries.
+      if (newStatus === 'failed') {
+        await client.query(
+          `INSERT INTO wallet_transactions
+             (user_id, points, transaction_type, reason,
+              reference_id, description)
+           VALUES ($1, $2, 'reversal', 'redemption_refund', $3, $4)
+           ON CONFLICT (reference_id) DO NOTHING`,
+          [
+            redemption.user_id,
+            redemption.points_spent,
+            `reversal:${redemption.id}`,
+            `Refund for failed reward redemption ${redemption.id}`
+          ]
+        );
+      }
+
+      const title =
+        newStatus === 'processing'
+          ? 'Reward request approved'
+          : newStatus === 'completed'
+            ? 'Reward completed'
+            : 'Reward request rejected';
+
+      const message =
+        newStatus === 'processing'
+          ? 'Your reward request has been approved and is being processed.'
+          : newStatus === 'completed'
+            ? 'Your reward request has been marked as completed.'
+            : `Your reward request was rejected. ${redemption.points_spent} points have been returned to your wallet.${adminNotes ? ' Note: ' + adminNotes : ''}`;
+
+      await client.query(
+        `INSERT INTO notifications
+           (user_id, title, message, notification_type, reference_id)
+         VALUES ($1, $2, $3, 'reward_redemption', $4)`,
+        [
+          redemption.user_id,
+          title,
+          message,
+          redemption.id
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO admin_audit_log
+           (admin_id, action, target_type, target_id, details, ip_address)
+         VALUES ($1, $2, 'reward_redemption', $3, $4::jsonb, $5)`,
+        [
+          String(getUserId(req)),
+          `redemption.${newStatus}`,
+          redemption.id,
+          JSON.stringify({
+            previous_status: redemption.status,
+            new_status: newStatus,
+            points_refunded: newStatus === 'failed'
+              ? Number(redemption.points_spent)
+              : 0,
+            provider_reference: providerReference,
+            notes: adminNotes
+          }),
+          req.ip || null
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      res.json({
+        success: true,
+        message: newStatus === 'failed'
+          ? 'Redemption rejected and points refunded.'
+          : `Redemption marked ${newStatus}.`,
+        redemption: updated.rows[0]
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Admin redemption status update:', error);
+
+      res.status(500).json({
+        success: false,
+        message: 'Could not update redemption request.'
+      });
+    } finally {
+      client.release();
+    }
+  });
+
+
+  // Geographic election report data for the admin GPS monitoring map.
+  router.get('/geographic/reports', async (req, res) => {
+    try {
+      const result = await pool.query(
+        `SELECT
+           id,
+           report_reference AS reference,
+           report_reference,
+           state,
+           lga AS local_government,
+           lga,
+           ward,
+           polling_unit,
+           election_type,
+           incident_category AS category,
+           incident_category,
+           CASE status
+             WHEN 'submitted' THEN 'pending'
+             WHEN 'under_review' THEN 'reviewing'
+             ELSE status
+           END AS status,
+           latitude,
+           longitude,
+           created_at
+         FROM election_reports
+         ORDER BY created_at DESC
+         LIMIT 1000`
+      );
+
+      res.json({
+        success: true,
+        count: result.rows.length,
+        reports: result.rows
+      });
+    } catch (error) {
+      console.error('Admin geographic reports:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Could not load geographic election reports'
+      });
+    }
+  });
+
+  return router;
+}
+
+module.exports = createAdminRouter;

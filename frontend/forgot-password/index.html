@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forgot Password - Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/auth.css">
+</head>
+<body>
+<header class="auth-header"><h1>NAIJA POLL WATCH</h1></header>
+<main class="auth-container">
+<h2>Reset Your Password</h2>
+<p>Enter your registered email address. We will send a password-reset link if an account exists.</p>
+<div id="formMessage" class="message" role="alert"></div>
+<form id="forgotForm">
+<div class="field">
+<label for="email">Email address</label>
+<input id="email" name="email" type="email" required autocomplete="email">
+</div>
+<button type="submit">Send Reset Link</button>
+</form>
+<div class="auth-links"><a href="/login">Return to sign in</a></div>
+</main>
+<script src="/assets/auth-client.js"></script>
+<script src="/assets/js/auth.js"></script>
+</body>
+</html>

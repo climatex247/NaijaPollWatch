@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roles & Permissions | Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/app.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;color:#172033;font-family:Arial,sans-serif}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:235px;background:#102d50;color:white;padding:22px 15px;flex-shrink:0}
+.brand{font-weight:800;font-size:19px;margin-bottom:28px}
+.sidebar a{display:block;padding:12px;color:#dbeafe;text-decoration:none;border-radius:7px;margin:5px 0}
+.sidebar a.active,.sidebar a:hover{background:#1e4c7d}
+main{flex:1;min-width:0;padding:25px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:20px;margin:20px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:7px}
+button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:white;cursor:pointer}
+button.secondary{background:#475569}
+button.danger{background:#b91c1c}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.table-wrap{overflow-x:auto}
+.notice{padding:12px;margin:12px 0;border-radius:8px;background:#e0f2fe;color:#075985}
+.notice.error{background:#fee2e2;color:#991b1b}
+.permissions{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.permission{display:flex;gap:9px;align-items:flex-start;padding:12px;border:1px solid #e2e8f0;border-radius:8px}
+.permission input{width:auto;margin-top:3px}
+.permission label{margin:0;font-weight:500}
+.badge{display:inline-block;padding:5px 9px;border-radius:20px;background:#e0f2fe;color:#075985;font-size:12px}
+@media(max-width:700px){.sidebar{width:65px;padding:12px 6px}.brand{font-size:0}.brand:after{content:"NPW";font-size:15px}.sidebar a{font-size:0;text-align:center}.sidebar a:after{content:"•";font-size:22px}main{padding:13px}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+<div class="brand">NAIJA POLL WATCH</div>
+<a href="/admin/">Overview</a>
+<a href="/admin/members/">Members</a>
+<a href="/admin/geographic/">GPS Monitoring</a>
+<a href="/admin/">Election Reports</a>
+<a href="/admin/">Community</a>
+<a href="/admin/">Finance</a>
+<a href="/admin/">Feedback</a>
+<a href="/admin/roles/" class="active">Roles & Permissions</a>
+<a href="/dashboard/">Member Dashboard</a>
+</aside>
+
+<main>
+<header>
+<div>
+<h1>Roles & Permissions</h1>
+<p>Control administrative access and responsibilities.</p>
+</div>
+<button id="refreshRoles">Refresh</button>
+</header>
+
+<div id="roleNotice" aria-live="polite"></div>
+
+<section class="panel">
+<h2>Administrative Accounts</h2>
+<p>Only authorised administrators should receive access to management functions.</p>
+<div class="table-wrap">
+<table>
+<thead>
+<tr><th>Administrator</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr>
+</thead>
+<tbody id="adminTable">
+<tr><td colspan="5">Loading administrators...</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="panel">
+<h2>Assign Administrative Role</h2>
+<form id="assignRoleForm">
+<div class="grid">
+<div>
+<label for="memberId">Member ID</label>
+<input id="memberId" required placeholder="Enter existing member ID">
+</div>
+<div>
+<label for="adminRole">Administrative Role</label>
+<select id="adminRole" required>
+<option value="">Select role</option>
+<option value="super_admin">Super Administrator</option>
+<option value="election_admin">Election Administrator</option>
+<option value="member_admin">Member Administrator</option>
+<option value="community_moderator">Community Moderator</option>
+<option value="finance_admin">Finance Administrator</option>
+<option value="support_admin">Support Administrator</option>
+<option value="technical_admin">Technical Administrator</option>
+<option value="regional_admin">Regional Administrator</option>
+</select>
+</div>
+<div>
+<label for="adminState">Assigned State (regional role only)</label>
+<select id="adminState">
+<option value="">Not restricted to one state</option>
+</select>
+</div>
+</div>
+<p><button type="submit">Assign Role</button></p>
+</form>
+</section>
+
+<section class="panel">
+<h2>Permission Reference</h2>
+<p>These are the intended responsibilities for each role. Effective permissions must be enforced by the backend, not merely by hiding interface elements.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Role</th><th>Responsibilities</th></tr></thead>
+<tbody>
+<tr><td>Super Administrator</td><td>All platform administration, role assignment and system settings.</td></tr>
+<tr><td>Election Administrator</td><td>Review, verify and manage election reports.</td></tr>
+<tr><td>Member Administrator</td><td>Member records, registrations and account status.</td></tr>
+<tr><td>Community Moderator</td><td>Community posts, comments and moderation.</td></tr>
+<tr><td>Finance Administrator</td><td>Referral rewards, wallet records and redemption requests.</td></tr>
+<tr><td>Support Administrator</td><td>Feedback, complaints and support enquiries.</td></tr>
+<tr><td>Technical Administrator</td><td>Service monitoring and technical configuration.</td></tr>
+<tr><td>Regional Administrator</td><td>Management limited to an assigned geographical area.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+
+<script src="/assets/auth-client.js"></script>
+<script src="/assets/js/auth.js"></script>
+<script src="/assets/js/npw-api.js"></script>
+<script src="/assets/js/admin-roles.js"></script>
+</body>
+</html>

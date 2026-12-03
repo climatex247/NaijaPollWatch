@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Records | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .records-container{max-width:1000px;margin:30px auto;padding:20px}
+    .records-header{margin-bottom:25px}
+    .records-header h1{margin-bottom:8px}
+    .records-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+    .record-card,.activity-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px;margin-bottom:16px}
+    .record-card h3,.activity-card h3{margin-top:0}
+    .record-value{font-size:1.05rem;font-weight:600;overflow-wrap:anywhere}
+    .record-label{color:#64748b;font-size:.85rem;margin-bottom:7px}
+    .activity-item{padding:14px 0;border-bottom:1px solid #e5e7eb}
+    .activity-item:last-child{border-bottom:0}
+    .activity-date{color:#64748b;font-size:.85rem}
+    .status{display:inline-block;padding:4px 10px;border-radius:20px;background:#e0f2fe;color:#075985;font-size:.8rem}
+    .notice{padding:12px;border-radius:8px;margin:15px 0}
+    .error{background:#fee2e2;color:#991b1b}
+    .empty{color:#64748b;padding:20px 0}
+    .section-title{margin:30px 0 15px}
+    @media(max-width:600px){.records-container{padding:14px}}
+  </style>
+</head>
+<body>
+  <main class="records-container">
+    <header class="records-header">
+      <a href="/dashboard/">← Back to Dashboard</a>
+      <h1>My Member Records</h1>
+      <p>View your membership information and activity on Naija Poll Watch.</p>
+    </header>
+
+    <div id="recordsNotice" aria-live="polite"></div>
+
+    <section>
+      <h2 class="section-title">Membership Information</h2>
+      <div class="records-grid" id="memberRecords">
+        <div class="record-card">Loading membership records...</div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="section-title">Recent Activity</h2>
+      <div class="activity-card">
+        <div id="memberActivity">Loading your activity...</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/auth-client.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/member-records.js"></script>
+</body>
+</html>

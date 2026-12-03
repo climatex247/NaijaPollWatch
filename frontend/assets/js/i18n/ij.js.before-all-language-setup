@@ -1,0 +1,9 @@
+(function () {
+    'use strict';
+
+    window.NPW_I18N.registerPack('ij', {
+        direction: 'ltr',
+        status: 'Draft - native speaker review required',
+        messages: {}
+    });
+})();

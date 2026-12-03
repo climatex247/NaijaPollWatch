@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Election Incident Reporting | Naija Poll Watch</title>
+<style>
+:root{--blue:#123f78;--light:#edf4fc;--green:#13834b;--border:#dce4ee}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;font-family:Arial,sans-serif;color:#172337}
+header{background:var(--blue);color:white;padding:22px 16px}
+header h1{margin:0;font-size:22px}
+header p{margin:7px 0 0;font-size:13px}
+main{max-width:850px;margin:24px auto;padding:0 14px}
+.card{background:white;border-radius:12px;padding:20px;margin-bottom:18px;box-shadow:0 3px 15px #142b4810}
+h2{font-size:18px;color:var(--blue);margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:block;font-size:13px;font-weight:bold;margin-bottom:6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--border);border-radius:7px;font-size:14px;background:white}
+textarea{min-height:115px;resize:vertical}
+.field{margin-bottom:14px}
+button{border:0;border-radius:7px;padding:12px 17px;background:var(--blue);color:white;font-weight:bold;font-size:14px;cursor:pointer}
+button:disabled{opacity:.55}
+.gps{background:#e8f5ee;color:#12633a}
+.secondary{background:#e8eef7;color:var(--blue)}
+.notice{padding:12px;border-radius:7px;background:var(--light);font-size:13px;margin-bottom:14px}
+#message{padding:12px;border-radius:7px;margin:12px 0;display:none}
+.success{background:#e5f6ec;color:#12633a}
+.error{background:#ffeded;color:#a11}
+.report{padding:14px;border:1px solid var(--border);border-radius:8px;margin:10px 0}
+.report strong{color:var(--blue)}
+.muted{color:#65758a;font-size:12px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header>
+<h1>NAIJA POLL WATCH</h1>
+<p>Count it, Check and Confirm Vote.</p>
+</header>
+
+<main>
+<div class="card">
+<h2 data-i18n="incident_heading">Report an Election Incident</h2>
+<div class="notice" data-i18n="incident_intro">Use this form to report election-related incidents. Provide accurate information. Your report will receive a unique reference number.</div>
+
+<div id="message"></div>
+
+<form id="incidentForm">
+<div class="field">
+<label for="incidentType" data-i18n="incident_category">Incident Category *</label>
+<select id="incidentType" required>
+<option value="" data-i18n="select_incident_category">Select incident category</option>
+<option value="violence" data-i18n="electoral_violence">Electoral violence</option>
+<option value="voter_intimidation" data-i18n="voter_intimidation">Voter intimidation</option>
+<option value="ballot_snatching" data-i18n="ballot_snatching">Ballot snatching</option>
+<option value="vote_buying" data-i18n="vote_buying">Vote buying</option>
+<option value="electoral_malpractice" data-i18n="electoral_malpractice">Electoral malpractice</option>
+<option value="missing_election_materials" data-i18n="missing_materials">Missing election materials</option>
+<option value="polling_unit_disruption" data-i18n="polling_disruption">Polling unit disruption</option>
+<option value="result_manipulation" data-i18n="result_manipulation">Result manipulation</option>
+<option value="overvoting" data-i18n="overvoting">Overvoting</option>
+<option value="underage_voting" data-i18n="underage_voting">Underage voting</option>
+<option value="other" data-i18n="other">Other</option>
+</select>
+</div>
+
+<div class="field">
+<label for="title" data-i18n="incident_title">Incident Title *</label>
+<input id="title" maxlength="200" required placeholder="Briefly describe the incident" data-i18n-placeholder="incident_title_placeholder">
+</div>
+
+<div class="field">
+<label for="description" data-i18n="incident_details">Incident Details *</label>
+<textarea id="description" maxlength="10000" required placeholder="Explain what happened, where it happened and any relevant details" data-i18n-placeholder="incident_details_placeholder"></textarea>
+</div>
+
+<div class="grid">
+<div class="field">
+<label for="stateCode" data-i18n="state">State</label>
+<select id="stateCode"><option value="" data-i18n="select_state">Select state</option></select>
+</div>
+<div class="field">
+<label for="lgaCode" data-i18n="lga">Local Government Area</label>
+<select id="lgaCode" disabled><option value="" data-i18n="select_lga">Select LGA</option></select>
+</div>
+<div class="field">
+<label for="wardCode" data-i18n="ward">Ward</label>
+<select id="wardCode" disabled><option value="" data-i18n="select_ward">Select ward</option></select>
+</div>
+<div class="field">
+<label for="pollingUnitCode" data-i18n="polling_unit">Polling Unit</label>
+<select id="pollingUnitCode" disabled><option value="" data-i18n="select_polling_unit">Select polling unit</option></select>
+</div>
+</div>
+
+<div class="field">
+<label for="occurredAt" data-i18n="when_happened">When did it happen? *</label>
+<input type="datetime-local" id="occurredAt" required>
+</div>
+
+<div class="grid">
+<div class="field">
+<label for="severity" data-i18n="incident_severity">Incident Severity</label>
+<select id="severity">
+<option value="low" data-i18n="low">Low</option>
+<option value="medium" selected data-i18n="medium">Medium</option>
+<option value="high" data-i18n="high">High</option>
+<option value="critical" data-i18n="critical">Critical</option>
+</select>
+</div>
+<div class="field">
+<label data-i18n="gps_location">GPS Location</label>
+<button type="button" class="gps" id="gpsButton" data-i18n="capture_gps">Capture my GPS location</button>
+<p class="muted" id="gpsStatus" data-i18n="gps_not_captured">GPS coordinates have not been captured.</p>
+</div>
+</div>
+
+<div class="notice">
+<span data-i18n="evidence_notice">Evidence files and photographs are not uploaded by this form yet. We will add secure evidence uploads as a separate feature.</span>
+</div>
+
+<button type="submit" id="submitButton" data-i18n="submit_incident">Submit Incident Report</button>
+</form>
+</div>
+
+<div class="card">
+<h2 data-i18n="track_reports">Track My Reports</h2>
+<p class="muted" data-i18n="view_reports">View the incident reports submitted through your account.</p>
+<button type="button" class="secondary" id="loadReports" data-i18n="load_reports">Load My Reports</button>
+<div id="reports"></div>
+</div>
+</main>
+
+<script src="/auth-client.js"></script>
+<script src="/assets/js/npw-gps.js"></script>
+<script src="/assets/js/npw-i18n.js"></script>
+<script src="/assets/js/i18n/en.js"></script>
+<script>
+(() => {
+'use strict';
+
+let latitude = null;
+let longitude = null;
+
+const $ = id => document.getElementById(id);
+const t = (key, vars) => window.NPW_I18N ? window.NPW_I18N.t(key, vars) : key;
+const form = $('incidentForm');
+
+function showMessage(message, type) {
+    const box = $('message');
+    box.textContent = message;
+    box.className = type;
+    box.style.display = 'block';
+    box.scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+async function getToken() {
+    if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+        const token = await window.NPW_AUTH.getJWTToken();
+        if (token) return token;
+    }
+
+    const keys = ['npw_token','accessToken','authToken','token'];
+    for (const key of keys) {
+        const token = sessionStorage.getItem(key) || localStorage.getItem(key);
+        if (token) return token;
+    }
+
+    return null;
+}
+
+async function api(url, options = {}) {
+    const token = await getToken();
+
+    if (!token) {
+        throw new Error(t('sign_in_incident'));
+    }
+
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            'Content-Type':'application/json',
+            'Authorization':'Bearer ' + token,
+            ...(options.headers || {})
+        }
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.success === false) {
+        throw new Error(data.message || t('request_failed'));
+    }
+
+    return data;
+}
+
+
+async function geoApi(url) {
+    const response = await fetch(url);
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.success === false) {
+        throw new Error(data.message || t('locations_failed'));
+    }
+
+    return data;
+}
+
+function rowsFrom(data, key) {
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data[key])) return data[key];
+    if (Array.isArray(data.data)) return data.data;
+    if (Array.isArray(data.results)) return data.results;
+    return [];
+}
+
+function optionValues(item) {
+    if (typeof item === 'string' || typeof item === 'number') {
+        return [String(item), String(item)];
+    }
+
+    const value = item.code ?? item.id ?? item.value ??
+        item.state_code ?? item.lga_code ?? item.ward_code ??
+        item.polling_unit_code ?? item.portal_id;
+
+    const label = item.name ?? item.label ?? item.title ??
+        item.state_name ?? item.lga_name ?? item.ward_name ??
+        item.polling_unit_name ?? item.description;
+
+    return [value ?? label, label ?? value];
+}
+
+function fillSelect(select, items, placeholder) {
+    select.innerHTML = '';
+    const first = document.createElement('option');
+    first.value = '';
+    const placeholderKeys = {
+        stateCode: 'select_state',
+        lgaCode: 'select_lga',
+        wardCode: 'select_ward',
+        pollingUnitCode: 'select_polling_unit'
+    };
+    const placeholderKey = placeholderKeys[select.id];
+    if (placeholderKey) {
+        first.setAttribute('data-i18n', placeholderKey);
+    }
+    first.textContent = placeholder;
+    select.appendChild(first);
+
+    items.forEach(item => {
+        const [value,label] = optionValues(item);
+        if (value === undefined || value === null) return;
+        const option = document.createElement('option');
+        option.value = String(value);
+        option.textContent = String(label);
+        select.appendChild(option);
+    });
+
+    select.disabled = items.length === 0;
+}
+
+async function loadStates() {
+    try {
+        const data = await geoApi('/api/geo/states');
+        fillSelect($('stateCode'), rowsFrom(data,'states'), t('select_state'));
+    } catch (error) {
+        console.warn('State list unavailable:', error.message);
+        $('stateCode').disabled = false;
+    }
+}
+
+$('stateCode').addEventListener('change', async () => {
+    const state = $('stateCode').value;
+    fillSelect($('lgaCode'), [], t('select_lga'));
+    fillSelect($('wardCode'), [], t('select_ward'));
+    fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
+    if (!state) return;
+
+    try {
+        const data = await geoApi('/api/geo/lgas?stateCode=' + encodeURIComponent(state));
+        fillSelect($('lgaCode'), rowsFrom(data,'lgas'), t('select_lga'));
+    } catch (error) {
+        showMessage(error.message, 'error');
+    }
+});
+
+$('lgaCode').addEventListener('change', async () => {
+    const lga = $('lgaCode').value;
+    fillSelect($('wardCode'), [], t('select_ward'));
+    fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
+    if (!lga) return;
+
+    try {
+        const data = await geoApi('/api/geo/wards?stateCode=' + encodeURIComponent($('stateCode').value) + '&lgaCode=' + encodeURIComponent(lga));
+        fillSelect($('wardCode'), rowsFrom(data,'wards'), t('select_ward'));
+    } catch (error) {
+        showMessage(error.message, 'error');
+    }
+});
+
+$('wardCode').addEventListener('change', async () => {
+    const state = $('stateCode').value;
+    const lga = $('lgaCode').value;
+    const ward = $('wardCode').value;
+    fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
+    if (!state || !lga || !ward) return;
+
+    try {
+        const params = new URLSearchParams({stateCode:state,lgaCode:lga,wardCode:ward});
+        const data = await geoApi('/api/geo/polling-units?' + params);
+        fillSelect($('pollingUnitCode'), rowsFrom(data,'pollingUnits'), t('select_polling_unit'));
+    } catch (error) {
+        showMessage(error.message, 'error');
+    }
+});
+
+$('gpsButton').addEventListener('click', async () => {
+    const button = $('gpsButton');
+    button.disabled = true;
+    $('gpsStatus').textContent = t('gps_capturing');
+
+    try {
+        if (!window.NPW_GPS) {
+            throw new Error(t('gps_shared_unavailable'));
+        }
+
+        const position = await window.NPW_GPS.getCurrentPosition();
+        latitude = position.latitude;
+        longitude = position.longitude;
+
+        $('gpsStatus').textContent =
+            t('gps_location_captured', {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(position.accuracy)});
+    } catch (error) {
+        latitude = null;
+        longitude = null;
+        $('gpsStatus').textContent =
+            t('gps_failed', {error: error.message});
+    } finally {
+        button.disabled = false;
+    }
+});
+
+
+
+    form.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const button = $('submitButton');
+    button.disabled = true;
+    button.textContent = t('submitting');
+
+    try {
+        const payload = {
+            incidentType: $('incidentType').value,
+            title: $('title').value.trim(),
+            description: $('description').value.trim(),
+            stateCode: $('stateCode').value,
+            lgaCode: $('lgaCode').value,
+            wardCode: $('wardCode').value,
+            pollingUnitCode: $('pollingUnitCode').value,
+            occurredAt: new Date($('occurredAt').value).toISOString(),
+            severity: $('severity').value,
+            latitude,
+            longitude,
+            evidence: []
+        };
+
+        const result = await api('/api/incidents', {
+            method:'POST',
+            body:JSON.stringify(payload)
+        });
+
+        showMessage(
+            t('incident_success', {reference: result.incident.incident_reference}),
+            'success'
+        );
+
+        form.reset();
+        latitude = null;
+        longitude = null;
+        $('gpsStatus').textContent = t('gps_not_captured');
+        await loadMyReports();
+
+    } catch (error) {
+        showMessage(error.message, 'error');
+    } finally {
+        button.disabled = false;
+        button.textContent = t('submit_incident');
+    }
+});
+
+async function loadMyReports() {
+    const container = $('reports');
+    container.textContent = t('loading_reports');
+
+    try {
+        const data = await api('/api/incidents/my-reports');
+        container.innerHTML = '';
+
+        if (!data.incidents || data.incidents.length === 0) {
+            container.textContent = t('no_incident_reports');
+            return;
+        }
+
+        data.incidents.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'report';
+
+            const heading = document.createElement('strong');
+            heading.textContent = item.title;
+
+            const details = document.createElement('p');
+            details.textContent =
+                t('reference_label') + ': ' + item.incident_reference +
+                ' | ' + t('status_label') + ': ' + item.status.replaceAll('_',' ') +
+                ' | ' + t('severity_label') + ': ' + t(item.severity);
+
+            const date = document.createElement('p');
+            date.className = 'muted';
+            date.textContent = t('submitted_label') + ': ' + new Date(item.created_at).toLocaleString();
+
+            card.append(heading, details, date);
+            container.appendChild(card);
+        });
+
+    } catch (error) {
+        container.textContent = error.message;
+    }
+}
+
+$('loadReports').addEventListener('click', loadMyReports);
+loadStates();
+
+})();
+</script>
+</body>
+</html>

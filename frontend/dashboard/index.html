@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Member Dashboard | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .dash-wrap{max-width:1150px;margin:25px auto;padding:18px}
+    .dash-welcome{background:#0757a5;color:white;padding:25px;border-radius:15px;margin-bottom:20px}
+    .dash-welcome h1{margin-top:0}
+    .dash-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+    .dash-card{background:#fff;border:1px solid #e5e7eb;border-radius:13px;padding:19px}
+    .dash-card h3{margin-top:0}
+    .dash-number{font-size:1.8rem;font-weight:800;margin:10px 0}
+    .dash-muted{color:#64748b}
+    .dash-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:20px 0}
+    .dash-link{display:block;text-decoration:none;color:#123;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px}
+    .dash-link strong{display:block;margin-bottom:6px;color:#0757a5}
+    .dash-link span{font-size:.9rem;color:#64748b}
+    .dash-notifications{margin-top:20px}
+    .dash-notification{padding:13px 0;border-top:1px solid #e5e7eb}
+    .dash-button{padding:10px 15px;border:0;border-radius:8px;background:#fff;color:#0757a5;font-weight:700;cursor:pointer}
+    .dash-error{color:#b91c1c}
+    @media(max-width:750px){.dash-grid,.dash-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:480px){.dash-grid,.dash-links{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="dash-wrap">
+    <section class="dash-welcome">
+      <p>NAIJA POLL WATCH</p>
+      <h1>Welcome, <span id="memberName">Member</span></h1>
+      <p id="memberEmail">Your civic participation dashboard</p>
+      <button id="refreshDashboard" class="dash-button" type="button">Refresh dashboard</button>
+    </section>
+
+    <section class="dash-grid">
+      <article class="dash-card">
+        <h3>My Reports</h3>
+        <div id="reportCount" class="dash-number">—</div>
+        <p class="dash-muted">Election reports submitted</p>
+      </article>
+      <article class="dash-card">
+        <h3>Referral Points</h3>
+        <div id="walletBalance" class="dash-number">—</div>
+        <p class="dash-muted">Available rewards balance</p>
+      </article>
+      <article class="dash-card">
+        <h3>Unread Notifications</h3>
+        <div id="unreadCount" class="dash-number">—</div>
+        <p class="dash-muted">Updates waiting for you</p>
+      </article>
+    </section>
+
+    <section>
+      <h2>Member services</h2>
+      <div class="dash-links">
+        <a class="dash-link" href="/election-reports/">
+          <strong>Election Reports</strong><span>Submit and follow up on reports</span>
+        </a>
+        <a class="dash-link" href="/community/">
+          <strong>Community</strong><span>Posts, discussions and comments</span>
+        </a>
+        <a class="dash-link" href="/messaging/">
+          <strong>Messages</strong><span>Communicate with other members</span>
+        </a>
+        <a class="dash-link" href="/referrals/">
+          <strong>Referral Programme</strong><span>Invitations, points and rewards</span>
+        </a>
+        <a class="dash-link" href="/feedback/">
+          <strong>Feedback Centre</strong><span>Send suggestions and complaints</span>
+        </a>
+        <a class="dash-link" href="/ai-assistant/">
+          <strong>AI Assistant</strong><span>Election and civic information support</span>
+        </a>
+        <a class="dash-link" href="/member-records/">
+          <strong>My Records</strong><span>Membership details and activity</span>
+        </a>
+        <a class="dash-link" href="/notifications/">
+          <strong>Notifications</strong><span>View important account updates</span>
+        </a>
+        <a class="dash-link" href="/profile/">
+          <strong>My Profile</strong><span>View and manage your account</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="dash-card dash-notifications">
+      <h2>Recent notifications</h2>
+      <div id="recentNotifications">
+        <p class="dash-muted">Loading notifications...</p>
+      </div>
+      <a href="/notifications/">View all notifications</a>
+    </section>
+  </main>
+
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/member-dashboard.js"></script>
+</body>
+</html>

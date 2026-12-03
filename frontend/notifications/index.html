@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notifications | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .notify-wrap{max-width:900px;margin:30px auto;padding:18px}
+    .notify-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px;margin-bottom:18px}
+    .notify-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .notify-tabs{display:flex;gap:8px;flex-wrap:wrap}
+    .notify-tabs button,.notify-action{border:0;border-radius:8px;padding:10px 15px;cursor:pointer;font-weight:600}
+    .notify-tabs button{background:#e8eef6;color:#123}
+    .notify-tabs button.active,.notify-action{background:#0757a5;color:#fff}
+    .notify-item{padding:17px 0;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;gap:15px}
+    .notify-item:first-child{border-top:0}
+    .notify-item.unread{background:#f0f7ff;margin:0 -10px;padding:17px 10px;border-radius:8px}
+    .notify-content{min-width:0}
+    .notify-content h3{margin:0 0 7px}
+    .notify-content p{white-space:pre-wrap;overflow-wrap:anywhere}
+    .notify-meta{font-size:.85rem;color:#64748b}
+    .notify-dot{display:inline-block;width:8px;height:8px;background:#0757a5;border-radius:50%;margin-right:7px}
+    .notify-empty,.notify-muted{color:#64748b}
+    .notify-error{padding:12px;background:#fee2e2;color:#991b1b;border-radius:8px}
+    .notify-item button{align-self:center;flex-shrink:0;border:1px solid #cbd5e1;background:white;padding:8px 10px;border-radius:7px;cursor:pointer}
+    @media(max-width:550px){.notify-item{flex-direction:column}.notify-item button{align-self:flex-start}}
+  </style>
+</head>
+<body>
+  <main class="notify-wrap">
+    <header>
+      <h1>Notifications</h1>
+      <p class="notify-muted">Important updates about your Naija Poll Watch account and activities.</p>
+    </header>
+
+    <section class="notify-card">
+      <div class="notify-toolbar">
+        <div class="notify-tabs" aria-label="Notification filters">
+          <button type="button" class="active" data-filter="all">All</button>
+          <button type="button" data-filter="unread">Unread</button>
+          <button type="button" data-filter="read">Read</button>
+        </div>
+        <button id="markAllRead" class="notify-action" type="button">
+          Mark all as read
+        </button>
+      </div>
+
+      <p id="notificationCount" class="notify-meta">Loading notifications...</p>
+      <div id="notificationList" aria-live="polite">
+        <p class="notify-empty">Loading...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/notifications.js"></script>
+</body>
+</html>

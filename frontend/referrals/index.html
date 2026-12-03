@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Referral Rewards | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <style>
+    .ref-wrap{max-width:950px;margin:30px auto;padding:18px}
+    .ref-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .ref-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px;margin-bottom:18px}
+    .ref-balance{font-size:2rem;font-weight:800;margin:8px 0}
+    .ref-muted{color:#64748b}
+    .ref-field label{display:block;font-weight:600;margin:12px 0 6px}
+    .ref-field input,.ref-field select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+    .ref-button{padding:11px 16px;border:0;border-radius:8px;background:#0757a5;color:white;font-weight:700;cursor:pointer}
+    .ref-button:disabled{opacity:.6;cursor:wait}
+    .ref-secondary{background:#e8eef6;color:#123}
+    .ref-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+    .ref-notice{display:none;padding:12px;border-radius:8px;margin:12px 0}
+    .ref-notice.success{display:block;background:#dcfce7;color:#166534}
+    .ref-notice.error{display:block;background:#fee2e2;color:#991b1b}
+    .ref-table{width:100%;border-collapse:collapse}
+    .ref-table th,.ref-table td{text-align:left;padding:11px;border-bottom:1px solid #e5e7eb}
+    .ref-table th{color:#475569;font-size:.9rem}
+    .ref-positive{color:#15803d;font-weight:700}
+    .ref-negative{color:#b91c1c;font-weight:700}
+    .ref-code{font-size:1.25rem;font-weight:800;letter-spacing:2px;overflow-wrap:anywhere}
+    .ref-table-wrap{overflow-x:auto}
+    @media(max-width:650px){.ref-grid{grid-template-columns:1fr}.ref-table{min-width:550px}}
+  </style>
+</head>
+<body>
+  <main class="ref-wrap">
+    <header>
+      <h1>Referral Programme</h1>
+      <p>Invite people to join Naija Poll Watch and earn rewards when eligible referrals are qualified.</p>
+    </header>
+
+    <div id="refNotice" class="ref-notice" role="status"></div>
+
+    <section class="ref-grid">
+      <article class="ref-card">
+        <h2>Available balance</h2>
+        <div id="refBalance" class="ref-balance">—</div>
+        <p class="ref-muted">Your current rewards wallet balance</p>
+      </article>
+
+      <article class="ref-card">
+        <h2>Successful referrals</h2>
+        <div id="refQualified" class="ref-balance">—</div>
+        <p class="ref-muted">Referrals that have qualified for rewards</p>
+      </article>
+    </section>
+
+    <section class="ref-card">
+      <h2>Your referral link</h2>
+      <p class="ref-muted">Share this link with people you invite to Naija Poll Watch.</p>
+      <div id="refCode" class="ref-code">Loading...</div>
+      <div class="ref-field">
+        <label for="refLink">Shareable link</label>
+        <input id="refLink" type="text" readonly>
+      </div>
+      <div class="ref-actions">
+        <button id="copyRefLink" class="ref-button" type="button">Copy referral link</button>
+        <button id="shareRefLink" class="ref-button ref-secondary" type="button">Share invitation</button>
+      </div>
+    </section>
+
+    <section class="ref-card">
+      <h2>Referral statistics</h2>
+      <div class="ref-grid">
+        <div>
+          <strong id="refTotal">—</strong>
+          <p class="ref-muted">Total invitations</p>
+        </div>
+        <div>
+          <strong id="refPending">—</strong>
+          <p class="ref-muted">Awaiting qualification</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="ref-card">
+      <h2>Redeem your rewards</h2>
+      <p class="ref-muted">Choose an available redemption method. Requests are subject to eligibility and review.</p>
+
+      <form id="redeemForm">
+        <div class="ref-field">
+          <label for="redeemMethod">Redemption method</label>
+          <select id="redeemMethod" required>
+            <option value="">Select method</option>
+            <option value="airtime">Airtime</option>
+            <option value="data">Mobile data</option>
+            <option value="bank_withdrawal">Bank withdrawal</option>
+          </select>
+        </div>
+
+        <div class="ref-field">
+          <label for="redeemAmount">Amount in points</label>
+          <input id="redeemAmount" type="number" min="1" step="1" required>
+        </div>
+
+        <div class="ref-field">
+          <label for="redeemDestination">Phone number or bank account details</label>
+          <input id="redeemDestination" type="text" maxlength="200"
+                 placeholder="Enter the destination for your reward" required>
+        </div>
+
+        <button id="redeemButton" class="ref-button" type="submit">Request redemption</button>
+      </form>
+    </section>
+
+    <section class="ref-card">
+      <h2>Wallet transactions</h2>
+      <div class="ref-table-wrap">
+        <table class="ref-table">
+          <thead>
+            <tr><th>Date</th><th>Description</th><th>Type</th><th>Points</th></tr>
+          </thead>
+          <tbody id="refTransactions">
+            <tr><td colspan="4">Loading transactions...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="ref-card">
+      <h2>My referrals</h2>
+      <div class="ref-table-wrap">
+        <table class="ref-table">
+          <thead>
+            <tr><th>Date</th><th>Member</th><th>Status</th><th>Reward</th></tr>
+          </thead>
+          <tbody id="refHistory">
+            <tr><td colspan="4">Loading referral history...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/npw-api.js"></script>
+  <script src="/assets/js/referrals.js"></script>
+</body>
+</html>

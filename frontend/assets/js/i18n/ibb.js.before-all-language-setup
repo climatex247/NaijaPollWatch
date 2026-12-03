@@ -1,0 +1,9 @@
+(function () {
+    'use strict';
+
+    window.NPW_I18N.registerPack('ibb', {
+        direction: 'ltr',
+        status: 'In progress - native speaker review required',
+        messages: {}
+    });
+})();

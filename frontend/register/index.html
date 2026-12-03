@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/auth.css">
+</head>
+<body>
+<header class="auth-header">
+<h1>NAIJA POLL WATCH</h1>
+<p>COUNT IT, CHECK AND CONFIRM VOTE.</p>
+</header>
+
+<main class="auth-container">
+<h2>Create Your Membership Account</h2>
+<p class="note">Register to participate in election monitoring and vote verification.</p>
+
+<div id="formMessage" class="message" role="alert"></div>
+
+<form id="registerForm">
+<div class="form-grid">
+<div class="field">
+<label for="fullName">Full name *</label>
+<input id="fullName" name="fullName" required autocomplete="name">
+</div>
+
+<div class="field">
+<label for="email">Email address *</label>
+<input id="email" name="email" type="email" required autocomplete="email">
+</div>
+
+<div class="field">
+<label for="phone">Phone number *</label>
+<input id="phone" name="phone" type="tel" required autocomplete="tel">
+</div>
+
+<div class="field">
+<label for="category">Membership category *</label>
+<select id="category" name="category" required>
+<option value="">Select category</option>
+<option>Member</option>
+<option>Journalist</option>
+<option>Volunteer</option>
+<option>Politician</option>
+<option>Ward Leader</option>
+<option>Women Leader</option>
+<option>Youth Leader</option>
+<option>Election Observer</option>
+<option>Other</option>
+</select>
+</div>
+
+<div class="field">
+<label for="state">State / FCT *</label>
+<select id="state" name="state" required>
+<option value="">Loading states...</option>
+</select>
+</div>
+
+<div class="field">
+<label for="lga">Local Government Area *</label>
+<select id="lga" name="lga" required disabled>
+<option value="">Select state first</option>
+</select>
+</div>
+
+<div class="field">
+<label for="ward">Ward *</label>
+<select id="ward" name="ward" required disabled>
+<option value="">Select LGA first</option>
+</select>
+</div>
+
+<div class="field">
+<label for="pollingUnit">Polling Unit *</label>
+<select id="pollingUnit" name="pollingUnit" required disabled>
+<option value="">Select ward first</option>
+</select>
+</div>
+
+<div class="field full">
+<label for="profilePhoto">Profile photograph (optional)</label>
+<input id="profilePhoto" name="profilePhoto" type="file"
+accept="image/*">
+<img id="photoPreview" alt="Profile photograph preview">
+<p class="note">You can take a photograph with your camera or choose one from your gallery. Maximum 2 MB.</p>
+</div>
+
+<div class="field full">
+<label for="referralCode">Invitation / Referral Code *</label>
+<input id="referralCode" name="referralCode" required maxlength="32"
+autocomplete="off" placeholder="Enter your invitation code">
+<p class="note">Registration is available by invitation only.</p>
+</div>
+
+<div class="field">
+<label for="password">Password *</label>
+<input id="password" name="password" type="password"
+minlength="12" required autocomplete="new-password">
+</div>
+
+<div class="field">
+<label for="confirmPassword">Confirm password *</label>
+<input id="confirmPassword" name="confirmPassword"
+type="password" minlength="12" required autocomplete="new-password">
+</div>
+</div>
+
+<div class="check-row">
+<input id="terms" name="terms" type="checkbox" required>
+<label for="terms">I accept the <a href="/terms.html" target="_blank">Terms and Conditions</a>.</label>
+</div>
+
+<div class="check-row">
+<input id="privacy" name="privacy" type="checkbox" required>
+<label for="privacy">I have read and accept the <a href="/privacy.html" target="_blank">Privacy Policy</a>.</label>
+</div>
+
+<div class="check-row">
+<input id="accuracy" name="accuracy" type="checkbox" required>
+<label for="accuracy">I confirm that the information I have provided is accurate.</label>
+</div>
+
+<button type="submit">Create Membership Account</button>
+</form>
+
+<div class="auth-links">
+Already registered? <a href="/login">Sign in</a>
+</div>
+</main>
+
+<script src="/assets/auth-client.js"></script>
+<script src="/assets/js/auth.js"></script>
+</body>
+</html>

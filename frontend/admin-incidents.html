@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident Management | Naija Poll Watch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5fa;color:#1c2939;font-family:Arial,sans-serif}
+header{background:#123f78;color:white;padding:20px}
+header h1{margin:0;font-size:23px}
+header p{margin:7px 0 0;font-size:13px}
+main{max-width:1150px;margin:25px auto;padding:0 15px}
+.panel{background:white;border-radius:11px;padding:20px;margin-bottom:18px;box-shadow:0 3px 15px #142b4810}
+h2{color:#123f78;font-size:19px;margin-top:0}
+.filters{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #dce4ee;border-radius:7px;background:white;font-size:14px}
+textarea{min-height:100px}
+label{display:block;font-size:13px;font-weight:bold;margin-bottom:6px}
+button{border:0;border-radius:7px;padding:12px 16px;background:#123f78;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.secondary{background:#e8eef7;color:#123f78}
+.report{border:1px solid #dce4ee;border-radius:9px;padding:16px;margin:12px 0}
+.report h3{margin:0 0 8px;color:#123f78}
+.report p{font-size:13px;line-height:1.6}
+.badge{display:inline-block;padding:5px 9px;border-radius:20px;background:#e8eef7;font-size:11px;font-weight:bold}
+.critical{background:#ffe2e2;color:#a11}
+.high{background:#ffeed9;color:#914b00}
+.medium{background:#e8eef7;color:#123f78}
+.low{background:#e3f6e9;color:#17683b}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#message{display:none;padding:12px;border-radius:7px;margin:12px 0}
+.error{display:block!important;background:#ffeded;color:#a11}
+.success{display:block!important;background:#e5f6ec;color:#12633a}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.detail{background:#f5f8fc;padding:12px;border-radius:7px}
+.detail small{display:block;color:#66778a;margin-bottom:5px}
+.history-item{border-left:3px solid #123f78;padding:9px 13px;margin:12px 0;background:#f5f8fc}
+.muted{color:#68788c;font-size:12px}
+.hidden{display:none}
+@media(max-width:650px){.filters,.detail-grid{grid-template-columns:1fr}}
+#incidentMap{height:420px;width:100%;border-radius:10px;margin:15px 0;z-index:1}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<header>
+<h1>NAIJA POLL WATCH</h1>
+<p>Administrator Incident Management Centre</p>
+</header>
+
+<main>
+<div class="panel">
+<h2>Incident Reports Overview</h2>
+<div class="filters">
+<div>
+<label for="filterStatus">Filter by status</label>
+<select id="filterStatus">
+<option value="">All statuses</option>
+<option value="submitted">Submitted</option>
+<option value="under_review">Under Review</option>
+<option value="verified">Verified</option>
+<option value="rejected">Rejected</option>
+<option value="resolved">Resolved</option>
+</select>
+</div>
+<div>
+<label for="filterType">Filter by incident type</label>
+<select id="filterType">
+<option value="">All incident types</option>
+<option value="violence">Electoral Violence</option>
+<option value="voter_intimidation">Voter Intimidation</option>
+<option value="ballot_snatching">Ballot Snatching</option>
+<option value="vote_buying">Vote Buying</option>
+<option value="electoral_malpractice">Electoral Malpractice</option>
+<option value="missing_election_materials">Missing Materials</option>
+<option value="polling_unit_disruption">Polling Unit Disruption</option>
+<option value="result_manipulation">Result Manipulation</option>
+<option value="overvoting">Overvoting</option>
+<option value="underage_voting">Underage Voting</option>
+<option value="other">Other</option>
+</select>
+</div>
+<div>
+<label for="filterState">State code</label>
+<input id="filterState" placeholder="Enter state code">
+</div>
+</div>
+<div class="actions">
+<button id="loadButton">Load Incident Reports</button>
+<button class="secondary" id="refreshButton">Refresh</button>
+</div>
+<div id="message"></div>
+<p class="muted" id="summary">Incident reports will appear here.</p>
+<h3>GPS Incident Location Map</h3>
+<div id="incidentMap" role="application" aria-label="Map of reported incident locations"></div>
+<p class="muted" id="mapSummary">Incident locations will appear here.</p>
+<div id="incidentList"></div>
+</div>
+
+<div class="panel hidden" id="detailPanel">
+<h2>Incident Investigation</h2>
+<div id="incidentDetail"></div>
+
+<h3>Update Investigation Status</h3>
+<label for="newStatus">New status</label>
+<select id="newStatus">
+<option value="under_review">Under Review</option>
+<option value="verified">Verified</option>
+<option value="rejected">Rejected</option>
+<option value="resolved">Resolved</option>
+</select>
+
+<div style="margin-top:13px">
+<label for="investigationMessage">Investigation notes / resolution message</label>
+<textarea id="investigationMessage" maxlength="2000" placeholder="Enter findings, investigation notes or resolution details..."></textarea>
+</div>
+
+<div class="actions">
+<button id="saveStatus">Save Status Update</button>
+<button class="secondary" id="closeDetail">Close Details</button>
+</div>
+<div id="history"></div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/auth-client.js"></script>
+<script>
+(() => {
+'use strict';
+
+const $ = id => document.getElementById(id);
+let selectedReference = null;
+
+async function token() {
+    if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+        const value = await window.NPW_AUTH.getJWTToken();
+        if (value) return value;
+    }
+
+    for (const key of ['npw_token','accessToken','authToken','token']) {
+        const value = sessionStorage.getItem(key) || localStorage.getItem(key);
+        if (value) return value;
+    }
+
+    return null;
+}
+
+async function api(url, options = {}) {
+    const jwt = await token();
+
+    if (!jwt) throw new Error('Administrator sign-in is required.');
+
+    const response = await fetch(url, {
+        ...options,
+        headers: {
+            'Content-Type':'application/json',
+            'Authorization':'Bearer ' + jwt,
+            ...(options.headers || {})
+        }
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.success === false) {
+        throw new Error(data.message || 'Request failed.');
+    }
+
+    return data;
+}
+
+function message(text, type = 'error') {
+    $('message').textContent = text;
+    $('message').className = type;
+}
+
+function escapeText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&':'&amp;',
+        '<':'&lt;',
+        '>':'&gt;',
+        '"':'&quot;',
+        "'":'&#39;'
+    })[char]);
+}
+
+function dateText(value) {
+    if (!value) return 'Not supplied';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Not supplied' : date.toLocaleString();
+}
+
+
+let incidentMap = null;
+let incidentMarkerLayer = null;
+
+function initIncidentMap() {
+    if (incidentMap) return true;
+
+    if (!window.L) {
+        $('mapSummary').textContent = 'Map library unavailable. Check your internet connection.';
+        return false;
+    }
+
+    incidentMap = L.map('incidentMap').setView([9.08, 8.67], 6);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+    }).addTo(incidentMap);
+
+    incidentMarkerLayer = L.layerGroup().addTo(incidentMap);
+    return true;
+}
+
+function renderIncidentMap(incidents) {
+    if (!initIncidentMap()) return;
+
+    incidentMarkerLayer.clearLayers();
+
+    const located = incidents.filter(item => {
+        if (item.latitude === null || item.latitude === undefined ||
+            item.longitude === null || item.longitude === undefined ||
+            item.latitude === '' || item.longitude === '') return false;
+
+        const lat = Number(item.latitude);
+        const lng = Number(item.longitude);
+
+        return Number.isFinite(lat) && Number.isFinite(lng) &&
+            lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    });
+
+    located.forEach(item => {
+        const lat = Number(item.latitude);
+        const lng = Number(item.longitude);
+
+        const popup = document.createElement('div');
+        const heading = document.createElement('strong');
+        heading.textContent = item.title || item.reference || 'Incident report';
+        popup.appendChild(heading);
+
+        ['type', 'status', 'severity', 'state'].forEach(field => {
+            if (item[field]) {
+                const line = document.createElement('p');
+                line.textContent = field.charAt(0).toUpperCase() +
+                    field.slice(1) + ': ' + item[field];
+                popup.appendChild(line);
+            }
+        });
+
+        L.marker([lat, lng]).bindPopup(popup).addTo(incidentMarkerLayer);
+    });
+
+    $('mapSummary').textContent =
+        located.length + ' incident location(s) plotted; ' +
+        (incidents.length - located.length) +
+        ' report(s) have no valid GPS coordinates.';
+
+    if (located.length === 1) {
+        incidentMap.setView(
+            [Number(located[0].latitude), Number(located[0].longitude)], 14
+        );
+    } else if (located.length > 1) {
+        const bounds = L.latLngBounds(
+            located.map(item => [
+                Number(item.latitude), Number(item.longitude)
+            ])
+        );
+        incidentMap.fitBounds(bounds, { padding: [30, 30] });
+    } else {
+        incidentMap.setView([9.08, 8.67], 6);
+    }
+
+    setTimeout(() => incidentMap.invalidateSize(), 100);
+}
+
+async function loadIncidents() {
+    const list = $('incidentList');
+    list.textContent = 'Loading incident reports...';
+
+    try {
+        const params = new URLSearchParams();
+
+        if ($('filterStatus').value) params.set('status', $('filterStatus').value);
+        if ($('filterType').value) params.set('type', $('filterType').value);
+        if ($('filterState').value.trim()) params.set('stateCode', $('filterState').value.trim());
+
+        params.set('limit', '1000');
+
+        const data = await api('/api/incidents?' + params.toString());
+        const incidents = data.incidents || [];
+        renderIncidentMap(incidents);
+
+        list.innerHTML = '';
+        $('summary').textContent = incidents.length + ' incident report(s) returned.';
+
+        if (!incidents.length) {
+            list.textContent = 'No incident reports match these filters.';
+            return;
+        }
+
+        incidents.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'report';
+
+            const title = document.createElement('h3');
+            title.textContent = item.title;
+
+            const description = document.createElement('p');
+            description.textContent = item.description;
+
+            const metadata = document.createElement('p');
+            metadata.innerHTML =
+                '<strong>Reference:</strong> ' + escapeText(item.incident_reference) +
+                '<br><strong>Type:</strong> ' + escapeText(item.incident_type.replaceAll('_',' ')) +
+                '<br><strong>Status:</strong> <span class="badge">' +
+                escapeText(item.status.replaceAll('_',' ')) + '</span>' +
+                '<br><strong>Severity:</strong> <span class="badge ' +
+                escapeText(item.severity) + '">' + escapeText(item.severity) +
+                '</span><br><strong>Occurred:</strong> ' +
+                escapeText(dateText(item.occurred_at)) +
+                '<br><strong>Submitted:</strong> ' +
+                escapeText(dateText(item.created_at));
+
+            const button = document.createElement('button');
+            button.textContent = 'Investigate Report';
+            button.addEventListener('click', () => openIncident(item.incident_reference));
+
+            card.append(title, metadata, description, button);
+            list.appendChild(card);
+        });
+
+    } catch (error) {
+        list.textContent = '';
+        message(error.message);
+    }
+}
+
+async function openIncident(reference) {
+    selectedReference = reference;
+    $('detailPanel').classList.remove('hidden');
+    $('incidentDetail').textContent = 'Loading incident details...';
+    $('history').innerHTML = '';
+
+    try {
+        const data = await api('/api/incidents/' + encodeURIComponent(reference));
+        const item = data.incident;
+
+        $('incidentDetail').innerHTML = `
+            <div class="detail-grid">
+                <div class="detail"><small>Reference number</small><strong>${escapeText(item.incident_reference)}</strong></div>
+                <div class="detail"><small>Current status</small><strong>${escapeText(item.status)}</strong></div>
+                <div class="detail"><small>Incident type</small><strong>${escapeText(item.incident_type)}</strong></div>
+                <div class="detail"><small>Severity</small><strong>${escapeText(item.severity)}</strong></div>
+                <div class="detail"><small>State</small><strong>${escapeText(item.state_code || 'Not supplied')}</strong></div>
+                <div class="detail"><small>LGA</small><strong>${escapeText(item.lga_code || 'Not supplied')}</strong></div>
+                <div class="detail"><small>Ward</small><strong>${escapeText(item.ward_code || 'Not supplied')}</strong></div>
+                <div class="detail"><small>Polling Unit</small><strong>${escapeText(item.polling_unit_code || 'Not supplied')}</strong></div>
+                <div class="detail"><small>GPS latitude</small><strong>${escapeText(item.latitude ?? 'Not supplied')}</strong></div>
+                <div class="detail"><small>GPS longitude</small><strong>${escapeText(item.longitude ?? 'Not supplied')}</strong></div>
+            </div>
+            <h3 style="margin-top:20px">${escapeText(item.title)}</h3>
+            <p>${escapeText(item.description)}</p>
+            <p class="muted">Incident date: ${escapeText(dateText(item.occurred_at))}</p>
+            <p class="muted">Reporter account: ${escapeText(item.reporter_user_id)}</p>
+            <p class="muted">Submitted: ${escapeText(dateText(item.created_at))}</p>
+        `;
+
+        $('newStatus').value = item.status === 'submitted' ? 'under_review' : item.status;
+
+        if (Array.isArray(data.updates) && data.updates.length) {
+            $('history').innerHTML = '<h3>Status History</h3>' +
+                data.updates.map(update => `
+                    <div class="history-item">
+                        <strong>${escapeText(update.previous_status || 'Initial')} → ${escapeText(update.new_status)}</strong>
+                        <p>${escapeText(update.update_message || 'No notes supplied.')}</p>
+                        <small>${escapeText(dateText(update.created_at))}</small>
+                    </div>
+                `).join('');
+        } else {
+            $('history').innerHTML = '<p class="muted">No investigation updates recorded yet.</p>';
+        }
+
+        $('detailPanel').scrollIntoView({behavior:'smooth'});
+
+    } catch (error) {
+        $('incidentDetail').textContent = error.message;
+    }
+}
+
+$('saveStatus').addEventListener('click', async () => {
+    if (!selectedReference) return;
+
+    const button = $('saveStatus');
+    button.disabled = true;
+    button.textContent = 'Saving...';
+
+    try {
+        const result = await api(
+            '/api/incidents/' + encodeURIComponent(selectedReference) + '/status',
+            {
+                method:'PATCH',
+                body:JSON.stringify({
+                    status:$('newStatus').value,
+                    message:$('investigationMessage').value.trim()
+                })
+            }
+        );
+
+        message(result.message, 'success');
+        $('investigationMessage').value = '';
+
+        await openIncident(selectedReference);
+        await loadIncidents();
+
+    } catch (error) {
+        message(error.message);
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Save Status Update';
+    }
+});
+
+$('loadButton').addEventListener('click', loadIncidents);
+$('refreshButton').addEventListener('click', loadIncidents);
+
+$('closeDetail').addEventListener('click', () => {
+    $('detailPanel').classList.add('hidden');
+    selectedReference = null;
+});
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geographic Election Monitoring | Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/app.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;color:#172033;font-family:Arial,sans-serif}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:235px;background:#102d50;color:white;padding:22px 15px;flex-shrink:0}
+.brand{font-weight:800;font-size:19px;margin-bottom:28px}
+.sidebar a{display:block;padding:12px;color:#dbeafe;text-decoration:none;border-radius:7px;margin:5px 0}
+.sidebar a.active,.sidebar a:hover{background:#1e4c7d}
+main{flex:1;min-width:0;padding:25px}
+.header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:22px 0}
+input,select{padding:11px;border:1px solid #cbd5e1;border-radius:7px;width:100%;background:white}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px}
+.card,.panel{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:18px}
+.card span{display:block;color:#64748b;font-size:13px}
+.card strong{display:block;font-size:27px;margin-top:8px}
+#map{height:460px;border-radius:10px;z-index:1}
+.panel{margin-bottom:20px}
+.panel h2{margin-top:0}
+table{border-collapse:collapse;width:100%;min-width:650px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.table-wrap{overflow-x:auto}
+button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:white;cursor:pointer}
+.notice{padding:12px;border-radius:8px;background:#e0f2fe;margin:12px 0}
+.error{background:#fee2e2;color:#991b1b}
+.legend{display:flex;gap:15px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+@media(max-width:700px){.sidebar{width:65px;padding:12px 6px}.brand{font-size:0}.brand:after{content:"NPW";font-size:15px}.sidebar a{font-size:0;text-align:center}.sidebar a:after{content:"•";font-size:22px}main{padding:13px}#map{height:350px}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+<div class="brand">NAIJA POLL WATCH</div>
+<a href="/admin/">Overview</a>
+<a href="/admin/members/">Members</a>
+<a href="/admin/">Election Reports</a>
+<a href="/admin/geographic/" class="active">GPS Monitoring</a>
+<a href="/admin/">Community</a>
+<a href="/admin/">Finance</a>
+<a href="/admin/">Feedback</a>
+<a href="/dashboard/">Member Dashboard</a>
+</aside>
+
+<main>
+<header class="header">
+<div>
+<h1>Geographic Monitoring</h1>
+<p>Monitor submitted election reports across Nigeria.</p>
+</div>
+<button id="refreshMap">Refresh Data</button>
+</header>
+
+<div id="geoNotice" aria-live="polite"></div>
+
+<section class="cards">
+<div class="card"><span>Total Reports</span><strong id="totalReports">—</strong></div>
+<div class="card"><span>Pending Review</span><strong id="pendingReports">—</strong></div>
+<div class="card"><span>Verified Reports</span><strong id="verifiedReports">—</strong></div>
+<div class="card"><span>Locations Represented</span><strong id="locationsCount">—</strong></div>
+</section>
+
+<section class="panel">
+<h2>Geographic Filters</h2>
+<div class="filters">
+<select id="stateFilter">
+<option value="">All States</option>
+</select>
+<select id="lgaFilter">
+<option value="">All LGAs</option>
+</select>
+<select id="categoryFilter">
+<option value="">All Categories</option>
+<option value="violence">Violence</option>
+<option value="intimidation">Intimidation</option>
+<option value="vote-buying">Vote Buying</option>
+<option value="ballot">Ballot Issues</option>
+<option value="materials">Election Materials</option>
+<option value="other">Other</option>
+</select>
+<select id="statusFilter">
+<option value="">All Statuses</option>
+<option value="pending">Pending</option>
+<option value="reviewing">Under Review</option>
+<option value="verified">Verified</option>
+<option value="rejected">Rejected</option>
+</select>
+<input type="date" id="dateFrom" aria-label="From date">
+<input type="date" id="dateTo" aria-label="To date">
+</div>
+<button id="applyFilters">Apply Filters</button>
+<button id="clearFilters">Clear Filters</button>
+</section>
+
+<section class="panel">
+<h2>Report Distribution Map</h2>
+<p>Markers represent submitted reports with available GPS coordinates. A marker does not mean an incident has been independently verified.</p>
+<div id="map"></div>
+<div class="legend">
+<span><i class="dot" style="background:#d97706"></i>Pending</span>
+<span><i class="dot" style="background:#0284c7"></i>Under Review</span>
+<span><i class="dot" style="background:#16a34a"></i>Verified</span>
+<span><i class="dot" style="background:#dc2626"></i>Rejected</span>
+</div>
+</section>
+
+<section class="panel">
+<h2>Report Locations</h2>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Reference</th><th>State</th><th>LGA</th><th>Ward</th>
+<th>Category</th><th>Status</th><th>Date</th>
+</tr>
+</thead>
+<tbody id="locationRows">
+<tr><td colspan="7">Loading reports...</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/assets/auth-client.js"></script>
+<script src="/assets/js/auth.js"></script>
+<script src="/assets/js/npw-api.js"></script>
+<script src="/assets/js/admin-geographic.js"></script>
+</body>
+</html>

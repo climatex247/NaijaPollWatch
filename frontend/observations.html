@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Polling Unit Observation | Naija Poll Watch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6fb;color:#1c2939;font-family:Arial,sans-serif}
+header{background:#123f78;color:white;padding:22px 16px}
+header h1{margin:0;font-size:22px}
+header p{font-size:13px}
+main{max-width:850px;margin:24px auto;padding:0 14px}
+.card{background:white;border-radius:12px;padding:20px;margin-bottom:18px;box-shadow:0 3px 15px #142b4810}
+h2{color:#123f78;font-size:19px;margin-top:0}
+label{display:block;font-size:13px;font-weight:bold;margin-bottom:6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #dce4ee;border-radius:7px;font-size:14px;background:white}
+textarea{min-height:110px}
+.field{margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+button{border:0;border-radius:7px;padding:12px 17px;background:#123f78;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.secondary{background:#e8eef7;color:#123f78}
+.notice{background:#edf4fc;padding:12px;border-radius:7px;font-size:13px;margin-bottom:15px}
+#message{display:none;padding:12px;border-radius:7px;margin:12px 0}
+.success{display:block!important;background:#e5f6ec;color:#12633a}
+.error{display:block!important;background:#ffeded;color:#a11}
+.report{padding:13px;border:1px solid #dce4ee;border-radius:8px;margin:10px 0}
+.muted{font-size:12px;color:#68788c}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header>
+<h1>NAIJA POLL WATCH</h1>
+<p data-i18n="observation_tagline">Polling Unit Observation System</p>
+</header>
+<main>
+<section class="card">
+<h2 data-i18n="observation_heading">Submit Polling Unit Observation</h2>
+<div class="notice">
+<span data-i18n="observation_intro">Record what you actually observe at a polling unit. Do not guess voter numbers or report unverified information as fact.</span>
+</div>
+<div id="message"></div>
+<form id="observationForm">
+<div class="field">
+<label for="observationType" data-i18n="observation_category">Observation Category *</label>
+<select id="observationType" required>
+<option value="" data-i18n="select_category">Select category</option>
+<option value="voter_turnout" data-i18n="voter_turnout">Voter turnout</option>
+<option value="accreditation" data-i18n="accreditation">Voter accreditation</option>
+<option value="election_materials" data-i18n="election_materials">Election materials</option>
+<option value="election_officials" data-i18n="election_officials">Election officials</option>
+<option value="queue_and_delays" data-i18n="queue_delays">Queue and voting delays</option>
+<option value="accessibility" data-i18n="accessibility">Accessibility</option>
+<option value="security_presence" data-i18n="security_presence">Security presence</option>
+<option value="voting_conduct" data-i18n="voting_conduct">Conduct of voting</option>
+<option value="result_display" data-i18n="result_display">Result display</option>
+<option value="other" data-i18n="other_observation">Other observation</option>
+</select>
+</div>
+<div class="field">
+<label for="title" data-i18n="observation_title">Observation Title *</label>
+<input id="title" maxlength="200" required placeholder="Brief observation title" data-i18n-placeholder="observation_title_placeholder">
+</div>
+<div class="field">
+<label for="description" data-i18n="observation_details">Observation Details *</label>
+<textarea id="description" maxlength="10000" required placeholder="Describe what you personally observed. Include relevant time and details." data-i18n-placeholder="observation_details_placeholder"></textarea>
+</div>
+<div class="grid">
+<div class="field">
+<label for="stateCode" data-i18n="state">State</label>
+<select id="stateCode"><option value="" data-i18n="select_state">Select state</option></select>
+</div>
+<div class="field">
+<label for="lgaCode" data-i18n="lga">Local Government</label>
+<select id="lgaCode" disabled><option value="" data-i18n="select_lga">Select LGA</option></select>
+</div>
+<div class="field">
+<label for="wardCode" data-i18n="ward">Ward</label>
+<select id="wardCode" disabled><option value="" data-i18n="select_ward">Select ward</option></select>
+</div>
+<div class="field">
+<label for="pollingUnitCode" data-i18n="polling_unit_code">Polling Unit Code *</label>
+<select id="pollingUnitCode" required disabled><option value="" data-i18n="select_polling_unit">Select polling unit</option></select>
+</div>
+</div>
+<div class="field">
+<label for="observedAt" data-i18n="date_time_observed">Date and time observed *</label>
+<input type="datetime-local" id="observedAt" required>
+</div>
+<div class="grid">
+<div class="field">
+<label for="voterCount" data-i18n="voters_observed">Voters observed (optional)</label>
+<input type="number" id="voterCount" min="0" step="1" placeholder="Number observed" data-i18n-placeholder="number_observed">
+</div>
+<div class="field">
+<label for="accreditedVoterCount" data-i18n="accredited_voters">Accredited voters (optional)</label>
+<input type="number" id="accreditedVoterCount" min="0" step="1" placeholder="Number accredited" data-i18n-placeholder="number_accredited">
+</div>
+<div class="field">
+<label for="severity" data-i18n="observation_severity">Observation Severity</label>
+<select id="severity">
+<option value="low">Low</option>
+<option value="medium">Medium</option>
+<option value="high">High</option>
+<option value="critical">Critical</option>
+</select>
+</div>
+<div class="field">
+<label data-i18n="gps_location">GPS location</label>
+<button type="button" class="secondary" id="gpsButton" data-i18n="capture_gps_short">Capture GPS</button>
+<p class="muted" id="gpsStatus" data-i18n="gps_not_captured_short">GPS not captured.</p>
+</div>
+</div>
+<div class="notice"><span data-i18n="observation_evidence_notice">Only enter voter counts that you have actually observed and can reasonably substantiate. Evidence uploads will be added as a separate secure feature.</span></div>
+<button type="submit" id="submitButton" data-i18n="submit_observation">Submit Observation</button>
+</form>
+</section>
+<section class="card">
+<h2 data-i18n="my_observations">My Submitted Observations</h2>
+<button type="button" class="secondary" id="loadReports" data-i18n="load_observations">Load My Observations</button>
+<div id="reports"></div>
+</section>
+</main>
+<script src="/auth-client.js"></script>
+<script src="/assets/js/npw-gps.js"></script>
+<script src="/assets/js/npw-i18n.js"></script>
+<script src="/assets/js/i18n/en.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const t = (key, vars) => window.NPW_I18N ? window.NPW_I18N.t(key, vars) : key;
+let latitude = null;
+let longitude = null;
+
+async function getToken() {
+    if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+        const value = await window.NPW_AUTH.getJWTToken();
+        if (value) return value;
+    }
+    for (const key of ['npw_token','accessToken','authToken','token']) {
+        const value = sessionStorage.getItem(key) || localStorage.getItem(key);
+        if (value) return value;
+    }
+    return null;
+}
+
+async function api(url, options = {}) {
+    const jwt = await getToken();
+    if (!jwt) throw new Error(t('sign_in_observation'));
+
+    const response = await fetch(url, {
+        ...options,
+        headers:{
+            'Content-Type':'application/json',
+            'Authorization':'Bearer ' + jwt,
+            ...(options.headers || {})
+        }
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.success === false) {
+        throw new Error(data.message || t('request_failed'));
+    }
+    return data;
+}
+
+function showMessage(text, type) {
+    $('message').textContent = text;
+    $('message').className = type;
+}
+
+
+async function geoApi(url) {
+    const response = await fetch(url);
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.success === false) {
+        throw new Error(data.message || t('locations_failed'));
+    }
+
+    return data;
+}
+
+function listFrom(data, key) {
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data[key])) return data[key];
+    if (Array.isArray(data.data)) return data.data;
+    if (Array.isArray(data.results)) return data.results;
+    return [];
+}
+
+function fill(select, items, placeholder) {
+    select.innerHTML = '';
+    const first = document.createElement('option');
+    first.value = '';
+    const placeholderKeys = {
+        stateCode: 'select_state',
+        lgaCode: 'select_lga',
+        wardCode: 'select_ward',
+        pollingUnitCode: 'select_polling_unit'
+    };
+    const placeholderKey = placeholderKeys[select.id];
+    if (placeholderKey) {
+        first.setAttribute('data-i18n', placeholderKey);
+    }
+    first.textContent = placeholder;
+    select.appendChild(first);
+
+    for (const item of items) {
+        const value = typeof item === 'object'
+            ? item.code ?? item.id ?? item.value ?? item.portal_id ?? item.name
+            : item;
+        const label = typeof item === 'object'
+            ? item.name ?? item.label ?? item.title ?? item.code ?? item.id
+            : item;
+        if (value === undefined || value === null) continue;
+        const option = document.createElement('option');
+        option.value = String(value);
+        option.textContent = String(label);
+        select.appendChild(option);
+    }
+    select.disabled = !items.length;
+}
+
+async function loadStates() {
+    try {
+        const data = await geoApi('/api/geo/states');
+        fill($('stateCode'), listFrom(data,'states'), t('select_state'));
+    } catch (error) {
+        console.warn('State list:', error.message);
+    }
+}
+
+$('stateCode').addEventListener('change', async () => {
+    fill($('lgaCode'), [], t('select_lga'));
+    fill($('wardCode'), [], t('select_ward'));
+    if (!$('stateCode').value) return;
+    try {
+        const data = await geoApi('/api/geo/lgas?stateCode=' + encodeURIComponent($('stateCode').value));
+        fill($('lgaCode'), listFrom(data,'lgas'), t('select_lga'));
+    } catch (error) {
+        showMessage(error.message,'error');
+    }
+});
+
+$('lgaCode').addEventListener('change', async () => {
+    fill($('wardCode'), [], t('select_ward'));
+    if (!$('lgaCode').value) return;
+    try {
+        const data = await geoApi('/api/geo/wards?stateCode=' + encodeURIComponent($('stateCode').value) + '&lgaCode=' + encodeURIComponent($('lgaCode').value));
+        fill($('wardCode'), listFrom(data,'wards'), t('select_ward'));
+    } catch (error) {
+        showMessage(error.message,'error');
+    }
+});
+
+$('wardCode').addEventListener('change', async () => {
+    fill($('pollingUnitCode'), [], t('select_polling_unit'));
+
+    const state = $('stateCode').value;
+    const lga = $('lgaCode').value;
+    const ward = $('wardCode').value;
+
+    if (!state || !lga || !ward) return;
+
+    try {
+        const params = new URLSearchParams({
+            stateCode: state,
+            lgaCode: lga,
+            wardCode: ward
+        });
+
+        const data = await geoApi('/api/geo/polling-units?' + params);
+        fill($('pollingUnitCode'), listFrom(data, 'pollingUnits'), t('select_polling_unit'));
+    } catch (error) {
+        showMessage(error.message, 'error');
+    }
+});
+
+$('gpsButton').addEventListener('click', async () => {
+    const button = $('gpsButton');
+    button.disabled = true;
+    $('gpsStatus').textContent = t('gps_capturing');
+
+    try {
+        if (!window.NPW_GPS) {
+            throw new Error(t('gps_shared_unavailable'));
+        }
+
+        const position = await window.NPW_GPS.getCurrentPosition();
+        latitude = position.latitude;
+        longitude = position.longitude;
+
+        $('gpsStatus').textContent =
+            t('gps_location_captured', {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(position.accuracy)});
+    } catch (error) {
+        latitude = null;
+        longitude = null;
+        $('gpsStatus').textContent =
+            t('gps_failed', {error: error.message});
+    } finally {
+        button.disabled = false;
+    }
+});
+
+
+
+    $('observationForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('submitButton');
+    button.disabled = true;
+    button.textContent = t('submitting');
+
+    try {
+        const payload = {
+            observationType:$('observationType').value,
+            title:$('title').value.trim(),
+            description:$('description').value.trim(),
+            stateCode:$('stateCode').value,
+            lgaCode:$('lgaCode').value,
+            wardCode:$('wardCode').value,
+            pollingUnitCode:$('pollingUnitCode').value.trim(),
+            observedAt:new Date($('observedAt').value).toISOString(),
+            voterCount:$('voterCount').value || null,
+            accreditedVoterCount:$('accreditedVoterCount').value || null,
+            severity:$('severity').value,
+            latitude,
+            longitude,
+            evidence:[]
+        };
+
+        const data = await api('/api/observations',{
+            method:'POST',
+            body:JSON.stringify(payload)
+        });
+
+        showMessage(
+            t('observation_success', {reference: data.observation.observation_reference}),
+            'success'
+        );
+
+        $('observationForm').reset();
+        latitude = null;
+        longitude = null;
+        $('gpsStatus').textContent = t('gps_not_captured_short');
+        await loadReports();
+
+    } catch (error) {
+        showMessage(error.message,'error');
+    } finally {
+        button.disabled = false;
+        button.textContent = t('submit_observation');
+    }
+});
+
+let cachedObservationReports = null;
+
+function renderObservationReports(observations) {
+    const container = $('reports');
+    container.innerHTML = '';
+
+    if (!observations.length) {
+        container.textContent = t('no_observations');
+        return;
+    }
+
+    observations.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'report';
+
+        const title = document.createElement('strong');
+        title.textContent = item.title;
+
+        const detail = document.createElement('p');
+        detail.textContent =
+            t('reference_label') + ': ' + item.observation_reference +
+            ' | ' + t('status_label') + ': ' + t(item.status) +
+            ' | ' + t('category_label') + ': ' + t(item.observation_type);
+
+        const date = document.createElement('p');
+        date.className = 'muted';
+        date.textContent =
+            t('submitted_label') + ': ' +
+            new Date(item.created_at).toLocaleString();
+
+        card.append(title, detail, date);
+        container.appendChild(card);
+    });
+}
+
+async function loadReports() {
+    const container = $('reports');
+    container.textContent = t('loading_observations');
+
+    try {
+        const data = await api('/api/observations/my-reports');
+        cachedObservationReports = data.observations || [];
+        renderObservationReports(cachedObservationReports);
+    } catch (error) {
+        cachedObservationReports = null;
+        container.textContent = error.message;
+    }
+}
+
+document.addEventListener('npw:languageChanged', () => {
+    if (cachedObservationReports !== null) {
+        renderObservationReports(cachedObservationReports);
+    }
+});
+
+$('loadReports').addEventListener('click',loadReports);
+loadStates();
+})();
+</script>
+</body>
+</html>

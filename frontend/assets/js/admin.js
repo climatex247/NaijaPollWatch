@@ -1,0 +1,908 @@
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const notice = $("adminNotice");
+
+  const state = {
+    attendanceOffset: 0,
+    incidentOffset: 0,
+    observationOffset: 0,
+    reportOffset: 0,
+    pageSize: 1000
+  };
+
+  const API = {
+    dashboard: "/api/admin/dashboard",
+    reports: "/api/admin/election-reports",
+    feedback: "/api/admin/feedback",
+    deployment: "/api/admin/observer-assignments/deployment-summary",
+    attendance: "/api/admin/observer-assignments/attendance",
+    incidents: "/api/incidents",
+    observations: "/api/observations",
+    trends: "/api/admin/election-situation/trends"
+  };
+
+  function message(text, error = false) {
+    notice.replaceChildren();
+    const box = document.createElement("div");
+    box.className = "command-message" + (error ? " command-error" : "");
+    box.textContent = text;
+    notice.appendChild(box);
+  }
+
+  function number(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toLocaleString() : "0";
+  }
+
+  function setStat(id, value) {
+    const node = $(id);
+    if (node) node.textContent = number(value);
+  }
+
+  function make(tag, text, className) {
+    const node = document.createElement(tag);
+    node.textContent = text == null || text === "" ? "—" : String(text);
+    if (className) node.className = className;
+    return node;
+  }
+
+  function extractRows(data, keys) {
+    if (Array.isArray(data)) return data;
+    for (const key of keys) {
+      if (Array.isArray(data?.[key])) return data[key];
+    }
+    return [];
+  }
+
+  async function get(path) {
+    if (!window.NPW_API || typeof window.NPW_API.get !== "function") {
+      throw new Error("Naija Poll Watch API client is unavailable.");
+    }
+    return window.NPW_API.get(path);
+  }
+
+  async function patch(path, body) {
+    if (!window.NPW_API || typeof window.NPW_API.patch !== "function") {
+      throw new Error("Naija Poll Watch API client is unavailable.");
+    }
+    return window.NPW_API.patch(path, body);
+  }
+
+  function table(containerId, columns, rows, emptyText, actionBuilder) {
+    const container = $(containerId);
+    container.replaceChildren();
+
+    if (!rows.length) {
+      container.appendChild(make("p", emptyText, "command-muted"));
+      return;
+    }
+
+    const tableNode = document.createElement("table");
+    tableNode.className = "command-table";
+
+    const thead = document.createElement("thead");
+    const header = document.createElement("tr");
+
+    columns.forEach(column => header.appendChild(make("th", column.label)));
+    if (actionBuilder) header.appendChild(make("th", "Actions"));
+
+    thead.appendChild(header);
+    tableNode.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+
+    rows.forEach(item => {
+      const row = document.createElement("tr");
+
+      columns.forEach(column => {
+        let value;
+        try { value = column.value(item); } catch (_) { value = "—"; }
+
+        const cell = make("td", value);
+        row.appendChild(cell);
+      });
+
+      if (actionBuilder) {
+        const cell = document.createElement("td");
+        const actions = document.createElement("div");
+        actions.className = "command-actions";
+        actionBuilder(item, actions);
+        cell.appendChild(actions);
+        row.appendChild(cell);
+      }
+
+      tbody.appendChild(row);
+    });
+
+    tableNode.appendChild(tbody);
+    container.appendChild(tableNode);
+  }
+
+  function date(value) {
+    if (!value) return "—";
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleString();
+  }
+
+  function pagination(containerId, offset, limit, count, callback, total = null) {
+    const container = $(containerId);
+    container.replaceChildren();
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "command-filters";
+
+    const hasTotal = Number.isFinite(Number(total)) && total !== null;
+    const totalRecords = hasTotal ? Number(total) : null;
+
+    const previous = make("button", "Previous", "command-button secondary");
+    previous.type = "button";
+    previous.disabled = offset <= 0;
+    previous.addEventListener("click", () =>
+      callback(Math.max(0, offset - limit))
+    );
+
+    const next = make("button", "Next", "command-button");
+    next.type = "button";
+    next.disabled = hasTotal
+      ? offset + count >= totalRecords
+      : count < limit;
+    next.addEventListener("click", () => callback(offset + limit));
+
+    wrapper.append(previous, next);
+
+    const first = count ? offset + 1 : 0;
+    const last = offset + count;
+    const totalLabel = hasTotal
+      ? ` of ${number(totalRecords)} total records`
+      : "";
+
+    wrapper.appendChild(make(
+      "span",
+      `Showing ${number(first)}–${number(last)}${totalLabel} (page size ${number(limit)})`,
+      "command-muted"
+    ));
+
+    container.appendChild(wrapper);
+  }
+
+  async function loadDashboard() {
+    const data = await get(API.dashboard);
+    const stats = data.dashboard || data.stats || data;
+
+    setStat("totalMembers", stats.totalMembers ?? stats.total_members ?? stats.members);
+    setStat("totalReports", stats.totalReports ?? stats.total_reports ?? stats.reports);
+    setStat("pendingReports",
+      stats.pendingReports ?? stats.pending_reports ??
+      ((Number(stats.reportsSubmitted) || 0) + (Number(stats.reportsUnderReview) || 0))
+    );
+    setStat("totalFeedback", stats.totalFeedback ?? stats.total_feedback ?? stats.feedback);
+  }
+
+  async function loadDeployment() {
+    const data = await get(API.deployment);
+    const rows = extractRows(data, ["locations", "deployments", "summary"]);
+
+    const totals = rows.reduce((sum, row) => {
+      sum.assignments += Number(row.total_assignments || 0);
+      sum.assigned += Number(row.assigned || 0);
+      sum.accepted += Number(row.accepted || 0);
+      sum.active += Number(row.in_progress || 0);
+      sum.completed += Number(row.completed || 0);
+      return sum;
+    }, { assignments: 0, assigned: 0, accepted: 0, active: 0, completed: 0 });
+
+    setStat("totalAssignments", totals.assignments);
+    setStat("activeDeployments", totals.active);
+    setStat("completedDeployments", totals.completed);
+
+    table("deploymentContent", [
+      { label: "State", value: x => x.state_code },
+      { label: "LGA", value: x => x.lga_code },
+      { label: "Assignments", value: x => number(x.total_assignments) },
+      { label: "Assigned", value: x => number(x.assigned) },
+      { label: "Accepted", value: x => number(x.accepted) },
+      { label: "In Progress", value: x => number(x.in_progress) },
+      { label: "Completed", value: x => number(x.completed) },
+      { label: "Cancelled", value: x => number(x.cancelled) }
+    ], rows, "No observer deployment records found.");
+
+    const overview = $("overviewDeployment");
+    overview.replaceChildren();
+    const summary = document.createElement("div");
+    summary.className = "command-grid";
+    [
+      ["Assignments", totals.assignments],
+      ["Assigned", totals.assigned],
+      ["Accepted", totals.accepted],
+      ["In Progress", totals.active],
+      ["Completed", totals.completed]
+    ].forEach(([label, value]) => {
+      const card = document.createElement("article");
+      card.className = "command-card";
+      card.append(make("span", label), make("strong", number(value)));
+      summary.appendChild(card);
+    });
+    overview.appendChild(summary);
+  }
+
+  async function loadAttendance(offset = state.attendanceOffset) {
+    state.attendanceOffset = offset;
+    const query = new URLSearchParams({
+      limit: "1000",
+      offset: String(offset)
+    });
+
+    if ($("attendanceStatus").value) query.set("status", $("attendanceStatus").value);
+    if ($("attendanceState").value.trim()) query.set("stateCode", $("attendanceState").value.trim());
+    if ($("attendanceLga").value.trim()) query.set("lgaCode", $("attendanceLga").value.trim());
+
+    const data = await get(`${API.attendance}?${query}`);
+    const rows = extractRows(data, ["attendance", "records"]);
+    setStat("totalAttendance", data.total ?? data.count ?? rows.length);
+
+    table("attendanceContent", [
+      { label: "Observer", value: x => x.observer_user_id },
+      { label: "Assignment", value: x => x.assignment_reference },
+      { label: "State", value: x => x.state_code },
+      { label: "LGA", value: x => x.lga_code },
+      { label: "Polling Unit", value: x => x.polling_unit_code },
+      { label: "Status", value: x => x.attendance_status },
+      { label: "Check In", value: x => date(x.check_in_at) },
+      { label: "Check Out", value: x => date(x.check_out_at) }
+    ], rows, "No observer attendance records found.");
+
+    pagination("attendancePagination", offset, 1000, rows.length, loadAttendance);
+  }
+
+  async function loadIncidents(offset = state.incidentOffset) {
+    state.incidentOffset = offset;
+    const query = new URLSearchParams({ limit: "1000", offset: String(offset) });
+    const incidentFilters = {
+      status: "incidentStatus",
+      severity: "incidentSeverity",
+      stateCode: "incidentState",
+      lgaCode: "incidentLga",
+      wardCode: "incidentWard",
+      pollingUnitCode: "incidentPollingUnit"
+    };
+
+    Object.entries(incidentFilters).forEach(([parameter, elementId]) => {
+      const element = $(elementId);
+      const value = element?.value?.trim();
+      if (value) query.set(parameter, value);
+    });
+
+    const data = await get(`${API.incidents}?${query}`);
+    const rows = extractRows(data, ["incidents", "reports", "data"]);
+    setStat("totalIncidents", data.total ?? data.count ?? rows.length);
+
+    table("incidentsContent", [
+      { label: "Reference", value: x => x.incident_reference || x.reference || x.id },
+      { label: "Type", value: x => x.incident_type || x.category || x.type },
+      { label: "Title", value: x => x.title },
+      { label: "State", value: x => x.state_code || x.state },
+      { label: "LGA", value: x => x.lga_code || x.lga },
+      { label: "Severity", value: x => x.severity },
+      { label: "Status", value: x => x.status },
+      { label: "Submitted", value: x => date(x.created_at) }
+    ], rows, "No incident reports found.", (incident, actions) => {
+      const reference = incident.incident_reference || incident.reference;
+
+      const detailButton = make("button", "View Details", "command-button");
+      detailButton.type = "button";
+
+      detailButton.addEventListener("click", async () => {
+        if (!reference) {
+          message("This incident has no reference number.", true);
+          return;
+        }
+
+        try {
+          const result = await get(
+            `${API.incidents}/${encodeURIComponent(reference)}`
+          );
+
+          const incidentDetails =
+            result.incident || result.data || result;
+
+          const fields = [
+            ["Reference", incidentDetails.incident_reference],
+            ["Reporter", incidentDetails.reporter_user_id],
+            ["Type", incidentDetails.incident_type],
+            ["Title", incidentDetails.title],
+            ["Description", incidentDetails.description],
+            ["State", incidentDetails.state_code],
+            ["LGA", incidentDetails.lga_code],
+            ["Ward", incidentDetails.ward_code],
+            ["Polling Unit", incidentDetails.polling_unit_code],
+            ["Latitude", incidentDetails.latitude],
+            ["Longitude", incidentDetails.longitude],
+            ["Occurred At", incidentDetails.occurred_at],
+            ["Severity", incidentDetails.severity],
+            ["Status", incidentDetails.status],
+            ["Assigned Officer", incidentDetails.assigned_officer],
+            ["Verified By", incidentDetails.verified_by],
+            ["Resolution Notes", incidentDetails.resolution_notes]
+          ];
+
+          const dialog = document.createElement("dialog");
+          dialog.className = "command-panel";
+          dialog.style.maxWidth = "750px";
+          dialog.style.width = "90%";
+          dialog.style.maxHeight = "85vh";
+          dialog.style.overflowY = "auto";
+
+          dialog.appendChild(make("h2", "Incident Details"));
+
+          fields.forEach(([label, value]) => {
+            const paragraph = document.createElement("p");
+            paragraph.appendChild(make("strong", label + ": "));
+            paragraph.appendChild(make("span", value));
+            dialog.appendChild(paragraph);
+          });
+
+          dialog.appendChild(make("h3", "Evidence"));
+
+          const evidence = incidentDetails.evidence || [];
+          const evidenceBox = document.createElement("pre");
+          evidenceBox.style.whiteSpace = "pre-wrap";
+          evidenceBox.style.overflowWrap = "anywhere";
+          evidenceBox.textContent = JSON.stringify(evidence, null, 2);
+          dialog.appendChild(evidenceBox);
+
+          dialog.appendChild(make("h3", "Update History"));
+
+          const history = extractRows(
+            incidentDetails,
+            ["updates", "history", "incident_updates"]
+          );
+
+          if (history.length) {
+            const historyList = document.createElement("div");
+
+            history.forEach(update => {
+              const item = document.createElement("p");
+              item.textContent =
+                `${update.created_at || ""} — ` +
+                `${update.updated_by || "Administrator"}: ` +
+                `${update.update_message || ""}`;
+              historyList.appendChild(item);
+            });
+
+            dialog.appendChild(historyList);
+          } else {
+            dialog.appendChild(make("p", "No update history available."));
+          }
+
+          const closeButton = make("button", "Close", "command-button");
+          closeButton.type = "button";
+          closeButton.addEventListener("click", () => dialog.close());
+          dialog.appendChild(closeButton);
+
+          document.body.appendChild(dialog);
+          dialog.addEventListener("close", () => dialog.remove(), { once: true });
+
+          if (typeof dialog.showModal === "function") {
+            dialog.showModal();
+          } else {
+            alert(fields.map(([label, value]) =>
+              `${label}: ${value ?? "—"}`
+            ).join("\n"));
+            dialog.remove();
+          }
+        } catch (error) {
+          message(error.message || "Unable to load incident details.", true);
+        }
+      });
+
+      actions.appendChild(detailButton);
+
+      const assignButton = make("button", "Assign Officer", "command-button");
+      assignButton.type = "button";
+      assignButton.addEventListener("click", async () => {
+        if (!reference) {
+          message("This incident has no reference number.", true);
+          return;
+        }
+
+        const currentOfficer = incident.assigned_officer || "";
+        const officerId = window.prompt(
+          "Enter the officer's user ID. Leave blank to remove the assignment:",
+          currentOfficer
+        );
+
+        if (officerId === null) return;
+
+        try {
+          await patch(
+            `${API.incidents}/${encodeURIComponent(reference)}/assignment`,
+            { assignedOfficer: officerId.trim() || null }
+          );
+
+          message("Incident officer assignment updated.");
+          await loadIncidents(state.incidentOffset);
+          await loadIncidentWorkload();
+        } catch (error) {
+          message(error.message || "Unable to assign officer.", true);
+        }
+      });
+      actions.appendChild(assignButton);
+
+      const statusButton = make("button", "Update Status", "command-button");
+      statusButton.type = "button";
+      statusButton.addEventListener("click", async () => {
+        if (!reference) {
+          message("This incident has no reference number.", true);
+          return;
+        }
+
+        const allowedStatuses = [
+          "submitted",
+          "under_review",
+          "verified",
+          "rejected",
+          "resolved"
+        ];
+
+        const currentStatus = incident.status || "submitted";
+        const newStatus = window.prompt(
+          "Enter new status:\n" + allowedStatuses.join(", "),
+          currentStatus
+        );
+
+        if (newStatus === null) return;
+
+        const selectedStatus = newStatus.trim().toLowerCase();
+
+        if (!allowedStatuses.includes(selectedStatus)) {
+          message("Invalid status. Use: " + allowedStatuses.join(", "), true);
+          return;
+        }
+
+        const updateMessage = window.prompt(
+          "Enter an explanation for this status update:",
+          ""
+        );
+
+        if (updateMessage === null) return;
+
+        try {
+          await patch(
+            `${API.incidents}/${encodeURIComponent(reference)}/status`,
+            {
+              status: selectedStatus,
+              message: updateMessage.trim()
+            }
+          );
+
+          message("Incident status updated successfully.");
+          await loadIncidents(state.incidentOffset);
+          await loadIncidentWorkload();
+        } catch (error) {
+          message(error.message || "Unable to update incident status.", true);
+        }
+      });
+      actions.appendChild(statusButton);
+    });
+
+    pagination(
+      "incidentPagination",
+      offset,
+      1000,
+      rows.length,
+      loadIncidents,
+      data.pagination?.total ?? data.total
+    );
+  }
+
+  async function loadIncidentWorkload() {
+    const data = await get("/api/incidents/admin/workload");
+    const summary = data.summary || data.stats || data;
+    const officers = extractRows(data, ["officers", "workload", "assignments"]);
+
+    const summaryBox = $("incidentWorkloadSummary");
+    summaryBox.replaceChildren();
+
+    const metrics = [
+      ["Total incidents", summary.total_incidents],
+      ["Assigned", summary.assigned_incidents],
+      ["Unassigned", summary.unassigned_incidents],
+      ["High severity", summary.high_severity],
+      ["Critical severity", summary.critical_severity],
+      ["Submitted", summary.submitted],
+      ["Under review", summary.under_review],
+      ["Verified", summary.verified],
+      ["Rejected", summary.rejected],
+      ["Resolved", summary.resolved]
+    ];
+
+    metrics.forEach(([label, value]) => {
+      const item = document.createElement("div");
+      item.className = "command-muted";
+      item.appendChild(make("strong", label + ": "));
+      item.appendChild(make("span", number(value)));
+      summaryBox.appendChild(item);
+    });
+
+    table("incidentWorkloadContent", [
+      { label: "Officer ID", value: x => x.officer_id || x.assigned_officer },
+      { label: "Total Assigned", value: x => number(x.total_assigned) },
+      { label: "Submitted", value: x => number(x.submitted) },
+      { label: "Under Review", value: x => number(x.under_review) },
+      { label: "Verified", value: x => number(x.verified) },
+      { label: "Rejected", value: x => number(x.rejected) },
+      { label: "Resolved", value: x => number(x.resolved) },
+      { label: "Urgent", value: x => number(x.urgent) }
+    ], officers, "No officer assignments found.");
+  }
+
+  async function loadObservations(offset = state.observationOffset) {
+    state.observationOffset = offset;
+    const query = new URLSearchParams({ limit: "1000", offset: String(offset) });
+    const data = await get(`${API.observations}?${query}`);
+    const rows = extractRows(data, ["observations", "reports", "data"]);
+    setStat("totalObservations", data.total ?? data.count ?? rows.length);
+
+    table("observationsContent", [
+      { label: "Reference", value: x => x.observation_reference || x.reference || x.id },
+      { label: "Observer", value: x => x.observer_user_id },
+      { label: "Type", value: x => x.observation_type },
+      { label: "Title", value: x => x.title },
+      { label: "State", value: x => x.state_code },
+      { label: "LGA", value: x => x.lga_code },
+      { label: "Polling Unit", value: x => x.polling_unit_code },
+      { label: "Severity", value: x => x.severity },
+      { label: "Status", value: x => x.status },
+      { label: "Observed", value: x => date(x.observed_at) }
+    ], rows, "No polling-unit observations found.");
+
+    pagination("observationPagination", offset, 1000, rows.length, loadObservations);
+  }
+
+  async function loadTrends() {
+    const days = Number($("trendDays").value || 30);
+    const data = await get(`${API.trends}?days=${days}`);
+    const rows = extractRows(data, ["trends"]);
+
+    const totalIncidents = rows.reduce((n, x) => n + Number(x.incidents || 0), 0);
+    const totalObservations = rows.reduce((n, x) => n + Number(x.observations || 0), 0);
+
+    $("trendSummary").textContent =
+      `${number(totalIncidents)} incidents and ${number(totalObservations)} observations in the selected period.`;
+
+    const container = $("trendsContent");
+    container.replaceChildren();
+
+    if (!rows.length) {
+      container.appendChild(make("p", "No reporting activity found for this period."));
+      return;
+    }
+
+    const chart = document.createElement("div");
+    chart.className = "command-trend";
+
+    const max = Math.max(1, ...rows.map(x => Number(x.total || 0)));
+
+    rows.forEach(item => {
+      const entry = document.createElement("div");
+      entry.className = "command-trend-item";
+
+      const total = Number(item.total || 0);
+      entry.appendChild(make("strong", number(total)));
+
+      const bar = document.createElement("div");
+      bar.className = "command-trend-bar";
+      bar.style.height = `${Math.max(3, (total / max) * 125)}px`;
+      bar.title = `${item.incidents} incidents; ${item.observations} observations`;
+      entry.appendChild(bar);
+
+      entry.appendChild(make("span", String(item.report_date).slice(0, 10)));
+      chart.appendChild(entry);
+    });
+
+    container.appendChild(chart);
+  }
+
+  async function loadReports(offset = state.reportOffset) {
+    state.reportOffset = offset;
+    const limit = Math.min(1000, Math.max(1, Number($("reportLimit").value || 1000)));
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+
+    const data = await get(`${API.reports}?${query}`);
+    const rows = extractRows(data, ["reports", "data"]);
+
+    table("reportsContent", [
+      { label: "Reference", value: x => x.reference || x.report_reference || x.id },
+      { label: "Category", value: x => x.category },
+      { label: "Location", value: x => x.location || x.state || x.state_code },
+      { label: "Description", value: x => x.description },
+      { label: "Status", value: x => x.status },
+      { label: "Submitted", value: x => date(x.created_at) }
+    ], rows, "There are no election reports to display.", (item, actions) => {
+      ["under_review", "verified", "rejected"].forEach(status => {
+        const button = make("button", status, "command-button");
+        button.type = "button";
+        button.addEventListener("click", () => updateReportStatus(item.id, status));
+        actions.appendChild(button);
+      });
+    });
+
+    pagination("reportPagination", offset, limit, rows.length, loadReports);
+  }
+
+  async function loadFeedback() {
+    const data = await get(API.feedback);
+    const rows = extractRows(data, ["feedback", "items"]);
+
+    table("feedbackContent", [
+      { label: "Member", value: x => x.member_name || x.user_id },
+      { label: "Subject", value: x => x.subject },
+      { label: "Message", value: x => x.message || x.description },
+      { label: "Status", value: x => x.status },
+      { label: "Submitted", value: x => date(x.created_at) }
+    ], rows, "There is no feedback to display.", (item, actions) => {
+      ["reviewing", "responded", "closed"].forEach(status => {
+        const button = make("button", status, "command-button");
+        button.type = "button";
+        button.addEventListener("click", () => updateFeedbackStatus(item.id, status));
+        actions.appendChild(button);
+      });
+    });
+  }
+
+  async function updateReportStatus(id, status) {
+    if (!id) return;
+    try {
+      await patch(`${API.reports}/${encodeURIComponent(id)}/status`, { status });
+      message("Election report status updated.");
+      await Promise.all([loadReports(), loadDashboard()]);
+    } catch (error) {
+      message(error.message || "Unable to update report status.", true);
+    }
+  }
+
+  async function updateFeedbackStatus(id, status) {
+    if (!id) return;
+    try {
+      await patch(`/api/admin/feedback/${encodeURIComponent(id)}`, { status });
+      message("Feedback status updated.");
+      await loadFeedback();
+    } catch (error) {
+      message(error.message || "Unable to update feedback status.", true);
+    }
+  }
+
+  async function safeLoad(label, fn) {
+    try {
+      await fn();
+      return true;
+    } catch (error) {
+      console.error(`${label}:`, error);
+      message(`${label}: ${error.message || "Unable to load data."}`, true);
+      return false;
+    }
+  }
+
+  async function refresh() {
+    const button = $("refreshAdmin");
+    button.disabled = true;
+    message("Refreshing national command centre...");
+
+    const jobs = [
+      ["National dashboard", loadDashboard],
+      ["Observer deployment", loadDeployment],
+      ["Observer attendance", () => loadAttendance(0)],
+      ["Incident reports", () => loadIncidents(0)],
+      ["Incident officer workload", loadIncidentWorkload],
+      ["Polling-unit observations", () => loadObservations(0)],
+      ["Reporting trends", loadTrends],
+      ["Election reports", () => loadReports(0)],
+      ["Member feedback", loadFeedback]
+    ];
+
+    const results = await Promise.allSettled(
+      jobs.map(async ([label, fn]) => {
+        try {
+          await fn();
+          return label;
+        } catch (error) {
+          console.error(`${label}:`, error);
+          return { label, error };
+        }
+      })
+    );
+
+    const failures = results
+      .filter(result => result.status === "rejected" ||
+        (result.status === "fulfilled" && typeof result.value === "object"))
+      .map(result => result.status === "rejected"
+        ? String(result.reason?.message || "Unknown error")
+        : `${result.value.label}: ${result.value.error.message || "Unavailable"}`);
+
+    if (failures.length) {
+      message(`Dashboard loaded with ${failures.length} module error(s): ${failures.join(" | ")}`, true);
+    } else {
+      message("National command centre refreshed successfully.");
+    }
+
+    button.disabled = false;
+  }
+
+
+  // Export the currently displayed table as a spreadsheet-compatible CSV.
+  function exportVisibleTable(containerId, filename) {
+    const container = $(containerId);
+    const tableNode = container.querySelector("table");
+
+    if (!tableNode) {
+      message("There is no displayed table to export.", true);
+      return;
+    }
+
+    const rows = Array.from(tableNode.querySelectorAll("tr")).map(row =>
+      Array.from(row.querySelectorAll("th,td"))
+        .map(cell => {
+          let value = cell.innerText.replace(/\s+/g, " ").trim();
+          return '"' + value.replace(/"/g, '""') + '"';
+        })
+    );
+
+    const csv = "\uFEFF" + rows.map(row => row.join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = filename + "-" +
+      new Date().toISOString().slice(0, 10) + ".csv";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    message("CSV export prepared: " + filename);
+  }
+
+  function installExportButtons() {
+    const sections = [
+      ["deploymentContent", "deployment-export", "Deployment"],
+      ["attendanceContent", "attendance-export", "Attendance"],
+      ["incidentsContent", "incidents-export", "Incidents"],
+      ["observationsContent", "observations-export", "Observations"],
+      ["reportsContent", "reports-export", "Election-Reports"],
+      ["feedbackContent", "feedback-export", "Member-Feedback"]
+    ];
+
+    sections.forEach(([containerId, buttonId, filename]) => {
+      const container = $(containerId);
+      if (!container) return;
+
+      const button = make("button", "Export CSV", "command-button secondary");
+      button.id = buttonId;
+      button.type = "button";
+      button.addEventListener("click", () =>
+        exportVisibleTable(containerId, filename)
+      );
+
+      const parent = container.parentElement;
+      if (parent && !$(buttonId)) {
+        parent.insertBefore(button, container);
+      }
+    });
+  }
+
+  function selectTab(selected) {
+    document.querySelectorAll("[data-tab]").forEach(button => {
+      button.setAttribute("aria-selected", String(button.dataset.tab === selected));
+    });
+
+    [
+      "overview", "deployment", "attendance", "incidents",
+      "observations", "trends", "reports", "feedback", "rewards"
+    ].forEach(name => {
+      $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
+    });
+  }
+
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.addEventListener("click", () => selectTab(button.dataset.tab));
+  });
+
+  $("refreshAdmin").addEventListener("click", refresh);
+  $("filterAttendance").addEventListener("click", () => safeLoad("Attendance", () => loadAttendance(0)));
+  $("filterIncidents").addEventListener("click", () => safeLoad("Incidents", () => loadIncidents(0)));
+  $("loadTrends").addEventListener("click", () => safeLoad("Reporting trends", loadTrends));
+  $("loadReports").addEventListener("click", () => safeLoad("Election reports", () => loadReports(0)));
+  $("reportLimit").addEventListener("change", () => safeLoad("Election reports", () => loadReports(0)));
+
+  if (!window.NPW_API) {
+    message("The Naija Poll Watch API client is unavailable.", true);
+    return;
+  }
+
+  installExportButtons();
+  refresh();
+
+  // NPW_AUTO_REFRESH_INTERVAL: refresh visible command centre every 60 seconds.
+  window.setInterval(() => {
+    if (!document.hidden) {
+      refresh();
+    }
+  }, 60000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      refresh();
+    }
+  });
+
+  async function loadAdminReferrals() {
+    const data = await get('/api/admin/referrals');
+    const rows = Array.isArray(data.referrals) ? data.referrals : [];
+    table('adminReferralRecords', [
+      { label: 'Referrer ID', value: x => x.referrer_id },
+      { label: 'New Member ID', value: x => x.referred_user_id },
+      { label: 'Referral Code', value: x => x.referral_code },
+      { label: 'Status', value: x => x.status },
+      { label: 'Date', value: x => date(x.created_at) }
+    ], rows, 'No referral registrations found.');
+  }
+
+  async function createFounderInvitation() {
+    const button = $('createFounderReferral');
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/admin/referral-link', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Could not create invitation link.');
+      }
+      $('founderReferralCode').value = data.referral_code;
+      $('founderReferralLink').value = data.referral_link;
+      $('founderReferralMessage').textContent = 'Invitation link created. Share it with the first members.';
+      message('Founder invitation link created.');
+    } catch (error) {
+      $('founderReferralMessage').textContent = error.message;
+      message(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function initializeReferralControls() {
+    $('createFounderReferral')?.addEventListener('click', createFounderInvitation);
+    $('refreshReferralRecords')?.addEventListener('click', () =>
+      loadAdminReferrals().catch(error => message(error.message, true))
+    );
+    $('copyFounderReferral')?.addEventListener('click', async () => {
+      const link = $('founderReferralLink').value;
+      if (!link) return message('Create the invitation link first.', true);
+      try {
+        await navigator.clipboard.writeText(link);
+        message('Invitation link copied.');
+      } catch (_) {
+        $('founderReferralLink').focus();
+        $('founderReferralLink').select();
+        message('Select and copy the invitation link.');
+      }
+    });
+    loadAdminReferrals().catch(error => {
+      $('adminReferralRecords').textContent = error.message;
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeReferralControls, { once: true });
+  } else {
+    initializeReferralControls();
+  }
+
+})();

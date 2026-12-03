@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>National Election Command Centre | Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/app.css">
+
+<style>
+:root {
+  --navy:#10243a;
+  --blue:#075985;
+  --green:#087443;
+  --border:#e2e8f0;
+  --muted:#64748b;
+  --surface:#ffffff;
+}
+.command-wrap{max-width:1500px;margin:25px auto;padding:16px}
+.command-header{background:var(--navy);color:white;padding:25px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.command-header h1{margin:0 0 8px}
+.command-header p{margin:0;color:#cbd5e1}
+.command-header a{color:white}
+.command-button{border:0;border-radius:7px;padding:10px 15px;background:var(--blue);color:white;cursor:pointer;font-weight:600}
+.command-button.secondary{background:#475569}
+.command-button:disabled{opacity:.5;cursor:wait}
+.command-tabs{display:flex;gap:8px;overflow-x:auto;padding:18px 0}
+.command-tabs button{white-space:nowrap;border:0;border-radius:7px;padding:11px 15px;background:#e2e8f0;color:#0f172a;cursor:pointer}
+.command-tabs button[aria-selected=true]{background:var(--blue);color:white}
+.command-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin:20px 0}
+.command-card,.command-panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px}
+.command-card span{display:block;color:var(--muted);font-size:.9rem}
+.command-card strong{display:block;font-size:2rem;margin-top:8px;color:var(--navy)}
+.command-panel{margin:18px 0;overflow-x:auto}
+.command-panel h2{margin-top:0;color:var(--navy)}
+.command-table{width:100%;border-collapse:collapse;min-width:650px}
+.command-table th,.command-table td{text-align:left;padding:11px;border-bottom:1px solid var(--border);vertical-align:top}
+.command-table th{background:#f1f5f9}
+.command-table td{overflow-wrap:anywhere}
+.command-message{padding:12px;border-radius:8px;background:#f1f5f9;margin:12px 0}
+.command-error{background:#fee2e2;color:#991b1b}
+.command-muted{color:var(--muted)}
+.command-hidden{display:none!important}
+.command-filters{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.command-filters input,.command-filters select{padding:10px;border:1px solid var(--border);border-radius:7px;max-width:100%}
+.command-bar{height:13px;background:#e2e8f0;border-radius:20px;overflow:hidden;min-width:100px}
+.command-bar span{display:block;height:100%;background:#087443}
+.command-trend{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;align-items:end;min-height:180px}
+.command-trend-item{display:flex;flex-direction:column;justify-content:end;gap:6px;text-align:center;font-size:.8rem}
+.command-trend-bar{background:#0e7490;border-radius:5px 5px 0 0;min-height:3px}
+.command-actions{display:flex;gap:5px;flex-wrap:wrap}
+.command-actions button{font-size:.78rem;padding:7px 9px}
+.command-status{display:inline-block;padding:4px 8px;border-radius:20px;background:#e0f2fe;color:#075985;font-size:.8rem}
+@media(max-width:600px){.command-wrap{padding:9px}.command-header{padding:17px}.command-card strong{font-size:1.6rem}}
+</style>
+</head>
+
+<body>
+<main class="command-wrap">
+
+<header class="command-header">
+  <div>
+    <a href="/dashboard/">← Member Dashboard</a>
+    <h1>National Election Command Centre</h1>
+    <p>Naija Poll Watch — National Observer and Election Monitoring</p>
+  </div>
+  <button class="command-button secondary" id="refreshAdmin">Refresh All Data</button>
+</header>
+
+<div id="adminNotice" aria-live="polite"></div>
+
+<nav class="command-tabs" aria-label="Command centre sections">
+  <button data-tab="overview" aria-selected="true">National Overview</button>
+  <button data-tab="deployment" aria-selected="false">Deployment</button>
+  <button data-tab="attendance" aria-selected="false">Attendance</button>
+  <button data-tab="incidents" aria-selected="false">Incidents</button>
+  <button data-tab="observations" aria-selected="false">Observations</button>
+  <button data-tab="trends" aria-selected="false">Reporting Trends</button>
+  <button data-tab="reports" aria-selected="false">Election Reports</button>
+  <button data-tab="feedback" aria-selected="false">Feedback</button>
+  <button data-tab="rewards" aria-selected="false">Rewards &amp; Redemptions</button>
+</nav>
+
+<section id="overviewPanel">
+  <div class="command-grid">
+    <article class="command-card"><span>Total Members</span><strong id="totalMembers">—</strong></article>
+    <article class="command-card"><span>Election Reports</span><strong id="totalReports">—</strong></article>
+    <article class="command-card"><span>Pending Reports</span><strong id="pendingReports">—</strong></article>
+    <article class="command-card"><span>Feedback Received</span><strong id="totalFeedback">—</strong></article>
+    <article class="command-card"><span>Observer Assignments</span><strong id="totalAssignments">—</strong></article>
+    <article class="command-card"><span>Active Deployments</span><strong id="activeDeployments">—</strong></article>
+    <article class="command-card"><span>Completed Deployments</span><strong id="completedDeployments">—</strong></article>
+    <article class="command-card"><span>Attendance Records</span><strong id="totalAttendance">—</strong></article>
+    <article class="command-card"><span>Incident Reports</span><strong id="totalIncidents">—</strong></article>
+    <article class="command-card"><span>Polling Unit Observations</span><strong id="totalObservations">—</strong></article>
+  </div>
+
+  <section class="command-panel">
+    <h2>National Deployment Summary</h2>
+    <div id="overviewDeployment">Loading deployment information...</div>
+  </section>
+</section>
+
+<section id="deploymentPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>State and LGA Deployment</h2>
+    <p class="command-muted">Observer assignment distribution by geographic location.</p>
+    <div id="deploymentContent">Loading deployment data...</div>
+  </section>
+</section>
+
+<section id="attendancePanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>National Observer Attendance</h2>
+    <div class="command-filters">
+      <select id="attendanceStatus">
+        <option value="">All attendance statuses</option>
+        <option value="present">Present</option>
+        <option value="late">Late</option>
+        <option value="absent">Absent</option>
+        <option value="checked_out">Checked out</option>
+      </select>
+      <input id="attendanceState" placeholder="Filter by state code">
+      <input id="attendanceLga" placeholder="Filter by LGA code">
+      <button class="command-button" id="filterAttendance">Apply Filters</button>
+    </div>
+    <div id="attendanceContent">Loading attendance...</div>
+    <div id="attendancePagination"></div>
+  </section>
+</section>
+
+<section id="incidentsPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>National Incident Monitoring</h2>
+    <div class="command-filters">
+      <select id="incidentStatus">
+        <option value="">All incident statuses</option>
+        <option value="submitted">Submitted</option>
+        <option value="under_review">Under review</option>
+        <option value="verified">Verified</option>
+        <option value="rejected">Rejected</option>
+      </select>
+      <select id="incidentSeverity">
+  <option value="">All severities</option>
+  <option value="low">Low</option>
+  <option value="medium">Medium</option>
+  <option value="high">High</option>
+  <option value="critical">Critical</option>
+</select>
+<input id="incidentState" placeholder="State code">
+<input id="incidentLga" placeholder="LGA code">
+<input id="incidentWard" placeholder="Ward code">
+<input id="incidentPollingUnit" placeholder="Polling unit code">
+<button class="command-button" id="filterIncidents">Apply Filter</button>
+    </div>
+    <div id="incidentsContent">Loading incidents...</div>
+    <div id="incidentPagination"></div>
+  </section>
+
+      <section class="command-panel">
+        <h2>Incident Officer Workload</h2>
+        <div id="incidentWorkloadSummary" class="command-filters">
+          Loading incident workload...
+        </div>
+        <div id="incidentWorkloadContent">Loading officer assignments...</div>
+      </section>
+
+</section>
+
+<section id="observationsPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>Polling Unit Observations</h2>
+    <div id="observationsContent">Loading observations...</div>
+    <div id="observationPagination"></div>
+  </section>
+</section>
+
+<section id="trendsPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>Daily Reporting Trends</h2>
+    <div class="command-filters">
+      <select id="trendDays">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="365">Last 365 days</option>
+      </select>
+      <button class="command-button" id="loadTrends">Load Trends</button>
+    </div>
+    <div id="trendSummary"></div>
+    <div id="trendsContent">Loading reporting trends...</div>
+  </section>
+</section>
+
+<section id="reportsPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>Election Reports</h2>
+    <div class="command-filters">
+      <select id="reportLimit">
+        <option value="100">100 records</option>
+        <option value="250">250 records</option>
+        <option value="500">500 records</option>
+        <option value="1000" selected>1,000 records</option>
+      </select>
+      <button class="command-button" id="loadReports">Load Reports</button>
+    </div>
+    <div id="reportsContent">Loading reports...</div>
+    <div id="reportPagination"></div>
+  </section>
+</section>
+
+<section id="feedbackPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>Member Feedback</h2>
+    <div id="feedbackContent">Loading feedback...</div>
+  </section>
+</section>
+
+
+<section id="rewardsPanel" class="command-hidden">
+
+  <section class="command-panel">
+    <h2>Reward Rate Management</h2>
+    <p class="command-muted">
+      Configure the points required and reward value for airtime, data and bank rewards.
+      No reward rates are activated automatically.
+    </p>
+
+    <form id="rewardRateForm" class="command-filters">
+      <select id="rewardType" required>
+        <option value="airtime">Airtime</option>
+        <option value="data">Data</option>
+        <option value="bank">Bank</option>
+      </select>
+
+      <input id="rewardPoints" type="number" min="1" step="1"
+        placeholder="Points required" required>
+
+      <input id="rewardValue" type="number" min="0.01" step="0.01"
+        placeholder="Reward value (NGN)" required>
+
+      <button class="command-button" type="submit">Create Reward Rate</button>
+    </form>
+
+    <div id="rewardRatesMessage" class="command-message" aria-live="polite"></div>
+    <div id="rewardRatesContent">Select this tab to load reward rates.</div>
+  </section>
+
+  <section class="command-panel">
+    <h2>Redemption Management</h2>
+    <p class="command-muted">
+      Review member redemption requests. Actual airtime, data or bank payouts
+      must be completed through the configured external payment provider.
+    </p>
+
+    <div class="command-filters">
+      <select id="redemptionStatusFilter">
+        <option value="">All statuses</option>
+        <option value="pending">Pending</option>
+        <option value="processing">Processing</option>
+        <option value="completed">Completed</option>
+        <option value="failed">Failed</option>
+        <option value="reversed">Reversed</option>
+      </select>
+      <button type="button" class="command-button" id="loadRedemptions">
+        Load Requests
+      </button>
+    </div>
+
+    <div id="redemptionsMessage" class="command-message" aria-live="polite"></div>
+    <div id="redemptionsContent">Select this tab to load redemption requests.</div>
+  </section>
+
+</section>
+
+
+<section class="command-panel" id="adminReferralPanel">
+  <h2>Founder Invitation &amp; Referral Monitoring</h2>
+  <p class="command-muted">Create and share the first invitation link. View member referral registrations below.</p>
+  <div class="command-filters">
+    <button class="command-button" id="createFounderReferral">Create Founder Invitation Link</button>
+    <button class="command-button secondary" id="refreshReferralRecords">Refresh Referrals</button>
+  </div>
+  <div id="founderReferralMessage" class="command-message" aria-live="polite">No invitation link created yet.</div>
+  <div class="command-filters">
+    <input id="founderReferralCode" readonly placeholder="Founder code">
+    <input id="founderReferralLink" readonly placeholder="Invitation link" style="flex:1;min-width:250px">
+    <button class="command-button secondary" id="copyFounderReferral">Copy Link</button>
+  </div>
+  <h3>Member Referral Records</h3>
+  <div id="adminReferralRecords">Loading referrals...</div>
+</section>
+
+</main>
+
+<script src="/assets/auth-client.js"></script>
+<script src="/assets/js/auth.js"></script>
+<script src="/assets/js/npw-api.js"></script>
+<script src="/assets/js/admin.js"></script>
+<script src="/assets/js/admin-rewards.js"></script>
+</body>
+</html>

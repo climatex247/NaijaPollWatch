@@ -1,0 +1,10 @@
+{
+  "name": "Naija Poll Watch",
+  "short_name": "Poll Watch",
+  "description": "Nigeria election incident reporting and polling unit observation.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6fa",
+  "theme_color": "#123f78"
+}

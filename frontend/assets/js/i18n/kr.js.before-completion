@@ -1,0 +1,35 @@
+(function () {
+'use strict';
+window.NPW_I18N.registerPack('kr', {
+direction:'ltr',
+status:'Draft',
+messages:{
+incident_heading:'Election Incident Report',
+incident_intro:'Report election-related incidents. Provide accurate information.',
+incident_category:'Incident Category *',
+select_incident_category:'Select incident category',
+incident_title:'Incident Title *',
+incident_title_placeholder:'Briefly describe the incident',
+incident_details:'Incident Details *',
+incident_details_placeholder:'Explain what happened and where it happened.',
+state:'State',
+select_state:'Select state',
+lga:'Local Government',
+select_lga:'Select LGA',
+ward:'Ward',
+select_ward:'Select ward',
+polling_unit_code:'Polling Unit Code *',
+select_polling_unit:'Select polling unit',
+gps_location:'GPS Location',
+capture_gps_short:'Capture GPS',
+submit_incident:'Submit Incident Report',
+observation_heading:'Submit Polling Unit Observation',
+observation_category:'Observation Category *',
+select_category:'Select category',
+observation_title:'Observation Title *',
+observation_details:'Observation Details *',
+submit_observation:'Submit Observation',
+my_observations:'My Submitted Observations'
+}
+});
+})();
