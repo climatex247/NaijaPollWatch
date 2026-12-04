@@ -34,11 +34,7 @@
 
   if (registerForm) {
     const referralFromUrl = new URLSearchParams(location.search).get('ref');
-    if (referralFromUrl && /^[A-F0-9]{10,32}$/i.test(referralFromUrl.trim())) {
-      localStorage.setItem('NPW_REFERRAL_LINK_CODE', referralFromUrl.trim().toUpperCase());
-    }
-    const invitationCode = (referralFromUrl ||
-      localStorage.getItem('NPW_REFERRAL_LINK_CODE') || '').trim().toUpperCase().slice(0, 32);
+    const invitationCode = (referralFromUrl || '').trim().toUpperCase().slice(0, 32);
     const photoInput = document.getElementById('profilePhoto');
     const preview = document.getElementById('photoPreview');
 
@@ -240,7 +236,6 @@
           }
 
           localStorage.removeItem('NPW_PENDING_PROFILE');
-          localStorage.removeItem('NPW_REFERRAL_LINK_CODE');
 
           sessionStorage.setItem(
             'NPW_MEMBERSHIP_ID',
