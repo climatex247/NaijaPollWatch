@@ -66,7 +66,8 @@ function registerReferralRoutes(app, { pool, authenticate, getUserId }) {
                         COUNT(*) FILTER (WHERE status = 'qualified')::int
                             AS qualified_referrals,
                         COUNT(*) FILTER (WHERE status = 'pending')::int
-                            AS pending_referrals
+                            AS pending_referrals,
+                        COUNT(*)::int AS verified_members
                      FROM referrals
                      WHERE referrer_id = $1`,
                     [userId]
