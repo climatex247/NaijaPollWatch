@@ -26,6 +26,16 @@ let server = null;
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Log failed HTTP routes without exposing request bodies, credentials, or query strings.
+app.use((req, res, next) => {
+    res.on('finish', () => {
+        if (res.statusCode >= 400) {
+            console.warn('[HTTP ERROR]', req.method, req.path, res.statusCode);
+        }
+    });
+    next();
+});
+
 
 
 app.use(helmet({
