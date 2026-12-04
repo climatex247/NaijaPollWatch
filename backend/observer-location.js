@@ -1,11 +1,11 @@
 'use strict';
 
-function registerObserverLocationRoutes(app, { pool, authenticate, requireAdmin, getUserId }) {
+async function registerObserverLocationRoutes(app, { pool, authenticate, requireAdmin, getUserId }) {
     if (!pool || !authenticate || !requireAdmin || !getUserId) {
         throw new Error('Observer location routes require database and authorization.');
     }
 
-    pool.query(`
+    await pool.query(`
         CREATE TABLE IF NOT EXISTS public.observer_location_updates (
             id BIGSERIAL PRIMARY KEY,
             assignment_id BIGINT NOT NULL REFERENCES observer_assignments(id) ON DELETE CASCADE,
@@ -16,13 +16,11 @@ function registerObserverLocationRoutes(app, { pool, authenticate, requireAdmin,
             captured_at TIMESTAMPTZ NOT NULL,
             received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
-    `).then(() => pool.query(`
+    `);
+    await pool.query(`
         CREATE INDEX IF NOT EXISTS observer_location_latest_idx
         ON public.observer_location_updates (assignment_id, observer_user_id, received_at DESC)
-    `)).catch(error => {
-        console.error('Observer location schema setup failed:', error.message);
-        throw error;
-    });
+    `);
 
     app.post('/api/observer/assignments/:id/location', authenticate, async (req, res) => {
         try {
