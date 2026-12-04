@@ -208,12 +208,12 @@
 
         if (result?.error) throw result.error;
 
-        // Neon Auth returns the signed JWT with the successful sign-in response.
-        // Use it directly instead of making a second /get-session request.
-        const token = result?.data?.session?.token || await auth.getJWTToken();
+        // Retrieve the signed JWT through Neon Auth's adapter helper.
+        // The Better Auth session token by itself may be an opaque session ID.
+        const token = await window.NPW_GET_JWT();
 
-        if (!token) {
-          throw new Error('Login succeeded, but no secure session token was returned. Please sign in again.');
+        if (!token || token.split('.').length !== 3) {
+          throw new Error('Login succeeded, but Neon Auth did not return a valid signed JWT. Please try again shortly.');
         }
 
         sessionStorage.setItem('NPW_AUTH_TOKEN', token);
