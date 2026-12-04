@@ -118,6 +118,11 @@
   });
   $("startGps").addEventListener("click", startSharing);
   $("stopGps").addEventListener("click", () => stopSharing());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && watchId !== null) {
+      stopSharing("Page is no longer visible. GPS sharing stopped.");
+    }
+  });
   window.addEventListener("pagehide", () => stopSharing(null));
 
   async function load() {
