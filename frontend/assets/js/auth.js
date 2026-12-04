@@ -33,11 +33,8 @@
   const registerForm = document.getElementById('registerForm');
 
   if (registerForm) {
-    const referralInput = document.getElementById('referralCode');
-    const invitationCode = new URLSearchParams(location.search).get('ref');
-    if (referralInput && invitationCode) {
-      referralInput.value = invitationCode.trim().toUpperCase().slice(0, 32);
-    }
+    const referralFromUrl = new URLSearchParams(location.search).get('ref');
+    const invitationCode = (referralFromUrl || '').trim().toUpperCase().slice(0, 32);
     const photoInput = document.getElementById('profilePhoto');
     const preview = document.getElementById('photoPreview');
 
@@ -94,30 +91,31 @@
           lgaCode: String(data.get('lga')),
           wardCode: String(data.get('ward')),
           pollingUnitCode: String(data.get('pollingUnit')),
-          referralCode: String(data.get('referralCode') || '')
-            .trim().toUpperCase().slice(0, 32)
+          referralCode: invitationCode,
+          email
         };
 
-        if (!pendingProfile.referralCode) {
-          throw new Error('An invitation referral code is required.');
-        }
+        // A blank referral is allowed through this client check only so that
+        // server-side verified administrator allowlisting can be evaluated.
+        // Ordinary members are still required to provide a valid code by the API.
+        if (pendingProfile.referralCode) {
+          const referralResponse = await fetch('/api/referrals/validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ referralCode: pendingProfile.referralCode })
+          });
 
-        const referralResponse = await fetch('/api/referrals/validate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          cache: 'no-store',
-          body: JSON.stringify({ referralCode: pendingProfile.referralCode })
-        });
+          let referralResult;
+          try {
+            referralResult = await referralResponse.json();
+          } catch {
+            throw new Error('The invitation verification service returned an invalid response.');
+          }
 
-        let referralResult;
-        try {
-          referralResult = await referralResponse.json();
-        } catch {
-          throw new Error('The invitation verification service returned an invalid response.');
-        }
-
-        if (!referralResponse.ok || !referralResult.valid) {
-          throw new Error(referralResult.message || 'Invalid invitation code.');
+          if (!referralResponse.ok || !referralResult.valid) {
+            throw new Error(referralResult.message || 'Invalid invitation code.');
+          }
         }
 
         // Require every electoral location before creating an Auth account.
@@ -168,10 +166,9 @@
 
         if (result?.error) throw result.error;
 
-        sessionStorage.setItem(
-          'NPW_PENDING_PROFILE',
-          JSON.stringify(pendingProfile)
-        );
+        // Keep the invitation attribution with the pending profile while the
+        // member verifies their email and returns to sign in.
+        localStorage.setItem('NPW_PENDING_PROFILE', JSON.stringify(pendingProfile));
 
         showMessage(
           message,
@@ -219,12 +216,16 @@
 
         sessionStorage.setItem('NPW_AUTH_TOKEN', token);
 
-        const pending = sessionStorage.getItem('NPW_PENDING_PROFILE');
+        const pending = localStorage.getItem('NPW_PENDING_PROFILE');
 
         if (pending) {
           const profile = JSON.parse(pending);
 
-          const response = await fetch('/api/members/profile', {
+          // Never attach one browser's pending referral to a different account.
+          if (String(profile.email || '').trim().toLowerCase() !== email) {
+            localStorage.removeItem('NPW_PENDING_PROFILE');
+          } else {
+            const response = await fetch('/api/members/profile', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -239,12 +240,13 @@
             throw new Error(saved.message || 'Unable to save your membership profile.');
           }
 
-          sessionStorage.removeItem('NPW_PENDING_PROFILE');
+          localStorage.removeItem('NPW_PENDING_PROFILE');
 
-          sessionStorage.setItem(
-            'NPW_MEMBERSHIP_ID',
-            saved.profile.membership_id
-          );
+            sessionStorage.setItem(
+              'NPW_MEMBERSHIP_ID',
+              saved.profile.membership_id
+            );
+          }
         }
 
         showMessage(message, 'Login successful.', 'success');

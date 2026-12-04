@@ -50,6 +50,8 @@ async function registerMemberProfileRoutes(app, getPool) {
             }
 
             req.memberUserId = String(payload.sub);
+            req.memberEmail = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+            req.memberEmailVerified = payload.email_verified === true;
             next();
         } catch (error) {
             console.error('Member authentication failed:', error.message);
@@ -203,23 +205,76 @@ async function registerMemberProfileRoutes(app, getPool) {
                         ? referralCode.trim().toUpperCase().slice(0, 32)
                         : '';
 
-                if (!cleanReferralCode) {
-                    return res.status(400).json({
+                const db = getPool();
+                const authAccount = await db.query(
+                    `SELECT email, "emailVerified"
+                     FROM neon_auth."user"
+                     WHERE id::text = $1
+                     LIMIT 1`,
+                    [req.memberUserId]
+                );
+
+                if (!authAccount.rowCount || authAccount.rows[0].emailVerified !== true) {
+                    return res.status(403).json({
                         success: false,
-                        message: 'A valid invitation referral code is required.'
+                        message: 'Please verify your email address before saving your membership profile.'
                     });
                 }
 
-                const db = getPool();
+                // Use Neon Auth's database record as the source of truth,
+                // rather than relying on optional JWT email-verification claims.
+                req.memberEmail = String(authAccount.rows[0].email || '').trim().toLowerCase();
+                req.memberEmailVerified = true;
+
+                const existingAdmin = await db.query(
+                    'SELECT role FROM admin_roles WHERE user_id = $1 LIMIT 1',
+                    [req.memberUserId]
+                );
+
+                let isAdministrator = existingAdmin.rowCount > 0;
+
+                // First-time admin access is granted only to verified emails explicitly
+                // configured by the owner in Render environment variables.
+                if (!isAdministrator && req.memberEmail && req.memberEmailVerified) {
+                    const superAdmins = (process.env.SUPER_ADMIN_EMAILS || '')
+                        .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+                    const admins = (process.env.ADMIN_REGISTRATION_EMAILS || '')
+                        .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+                    const role = superAdmins.includes(req.memberEmail)
+                        ? 'super_admin'
+                        : admins.includes(req.memberEmail) ? 'admin' : null;
+
+                    if (role) {
+                        await db.query(
+                            `INSERT INTO admin_roles (user_id, role)
+                             SELECT $1, $2
+                             WHERE NOT EXISTS (
+                                 SELECT 1 FROM admin_roles WHERE user_id = $1
+                             )`,
+                            [req.memberUserId, role]
+                        );
+                        isAdministrator = true;
+                    }
+                }
+
                 const createReferralWallet = require('./referral-wallet');
                 const referralWallet = createReferralWallet(db);
-                const referralCheck = await referralWallet.validateReferralCode(cleanReferralCode);
 
-                if (!referralCheck.valid) {
-                    return res.status(400).json({
-                        success: false,
-                        message: 'This invitation code is invalid. Please use a valid referral link.'
-                    });
+                if (!isAdministrator) {
+                    if (!cleanReferralCode) {
+                        return res.status(400).json({
+                            success: false,
+                            message: 'A valid invitation referral code is required for member registration.'
+                        });
+                    }
+
+                    const referralCheck = await referralWallet.validateReferralCode(cleanReferralCode);
+                    if (!referralCheck.valid) {
+                        return res.status(400).json({
+                            success: false,
+                            message: 'This invitation code is invalid. Please use a valid referral code.'
+                        });
+                    }
                 }
 
                 const existing = await db.query(
@@ -298,10 +353,12 @@ async function registerMemberProfileRoutes(app, getPool) {
                     ]
                 );
                 // Referral attribution is required; failures are not ignored.
-                await referralWallet.registerReferral(
-                    req.memberUserId,
-                    cleanReferralCode
-                );
+                if (!isAdministrator) {
+                    await referralWallet.registerReferral(
+                        req.memberUserId,
+                        cleanReferralCode
+                    );
+                }
 
                 return res.json({
                     success: true,
