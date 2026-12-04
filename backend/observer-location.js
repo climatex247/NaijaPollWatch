@@ -88,7 +88,9 @@ async function registerObserverLocationRoutes(app, { pool, authenticate, require
                     a.status AS assignment_status
                 FROM observer_location_updates l
                 JOIN observer_assignments a ON a.id = l.assignment_id
-                WHERE ($1::text IS NULL OR a.state_code = $1)
+                WHERE a.status = 'in_progress'
+                  AND (a.scheduled_end IS NULL OR a.scheduled_end >= NOW())
+                  AND ($1::text IS NULL OR a.state_code = $1)
                   AND ($2::text IS NULL OR a.lga_code = $2)
                   AND l.received_at > NOW() - INTERVAL '24 hours'
                 ORDER BY l.assignment_id, l.observer_user_id, l.received_at DESC
