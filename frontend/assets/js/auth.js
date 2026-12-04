@@ -91,7 +91,8 @@
           lgaCode: String(data.get('lga')),
           wardCode: String(data.get('ward')),
           pollingUnitCode: String(data.get('pollingUnit')),
-          referralCode: invitationCode
+          referralCode: invitationCode,
+          email
         };
 
         // A blank referral is allowed through this client check only so that
@@ -220,7 +221,11 @@
         if (pending) {
           const profile = JSON.parse(pending);
 
-          const response = await fetch('/api/members/profile', {
+          // Never attach one browser's pending referral to a different account.
+          if (String(profile.email || '').trim().toLowerCase() !== email) {
+            localStorage.removeItem('NPW_PENDING_PROFILE');
+          } else {
+            const response = await fetch('/api/members/profile', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -237,10 +242,11 @@
 
           localStorage.removeItem('NPW_PENDING_PROFILE');
 
-          sessionStorage.setItem(
-            'NPW_MEMBERSHIP_ID',
-            saved.profile.membership_id
-          );
+            sessionStorage.setItem(
+              'NPW_MEMBERSHIP_ID',
+              saved.profile.membership_id
+            );
+          }
         }
 
         showMessage(message, 'Login successful.', 'success');
