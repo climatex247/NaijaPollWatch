@@ -44,6 +44,7 @@
     setText('refBalance', formatPoints(wallet.balance ?? result.balance));
     setText('refQualified', stats.qualified_referrals ?? stats.qualified ?? 0);
     setText('refTotal', stats.total_referrals ?? stats.total ?? 0);
+    setText('refVerified', stats.verified_members ?? stats.total_referrals ?? 0);
     setText('refPending', stats.pending_referrals ?? stats.pending ?? 0);
 
     const code = result.referral_code || result.code || '';
