@@ -4,6 +4,7 @@
   const state = {
     map: null,
     markers: [],
+    observerMarkers: [],
     reports: [],
     states: []
   };
@@ -207,6 +208,53 @@
     number("locationsCount", uniqueLocations.size);
   }
 
+  async function loadObserverLocations() {
+    state.observerMarkers.forEach(marker => marker.remove());
+    state.observerMarkers = [];
+
+    try {
+      const data = await window.NPW_API.get("/api/admin/observer-locations");
+      const locations = Array.isArray(data.locations) ? data.locations : [];
+
+      locations.forEach(item => {
+        const lat = Number(item.latitude);
+        const lng = Number(item.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+
+        const marker = L.circleMarker([lat, lng], {
+          radius: 9,
+          color: "#6d28d9",
+          fillColor: "#8b5cf6",
+          fillOpacity: 0.9,
+          weight: 2
+        });
+
+        const details = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = "Observer check-in";
+        const assignment = document.createElement("p");
+        assignment.textContent = item.assignment_title || item.assignment_reference || "Active assignment";
+        const area = document.createElement("p");
+        area.textContent = [item.state_code, item.lga_code, item.ward_code, item.polling_unit_code].filter(Boolean).join(" / ");
+        const timestamp = document.createElement("p");
+        timestamp.textContent = item.received_at
+          ? "Last update: " + new Date(item.received_at).toLocaleString()
+          : "Last update time unavailable";
+        const accuracy = document.createElement("p");
+        accuracy.textContent = item.accuracy_meters == null
+          ? "GPS accuracy not supplied"
+          : "GPS accuracy: " + Math.round(Number(item.accuracy_meters)) + " m";
+        details.append(title, assignment, area, timestamp, accuracy);
+        marker.bindPopup(details);
+        marker.addTo(state.map);
+        state.observerMarkers.push(marker);
+      });
+    } catch (error) {
+      console.warn("Observer GPS locations unavailable:", error.message);
+    }
+  }
+
   async function loadReports() {
     notice("Loading geographic report data...");
 
@@ -221,7 +269,8 @@
       populateLGAs(state.reports);
       applyFilters();
 
-      notice("Geographic report data updated.");
+      await loadObserverLocations();
+      notice("Geographic reports and available observer GPS check-ins updated.");
     } catch (error) {
       notice(error.message || "Unable to load geographic report data.", true);
     }
