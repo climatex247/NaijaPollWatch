@@ -98,26 +98,27 @@
             .trim().toUpperCase().slice(0, 32)
         };
 
-        if (!pendingProfile.referralCode) {
-          throw new Error('An invitation referral code is required.');
-        }
+        // A blank referral is allowed through this client check only so that
+        // server-side verified administrator allowlisting can be evaluated.
+        // Ordinary members are still required to provide a valid code by the API.
+        if (pendingProfile.referralCode) {
+          const referralResponse = await fetch('/api/referrals/validate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ referralCode: pendingProfile.referralCode })
+          });
 
-        const referralResponse = await fetch('/api/referrals/validate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          cache: 'no-store',
-          body: JSON.stringify({ referralCode: pendingProfile.referralCode })
-        });
+          let referralResult;
+          try {
+            referralResult = await referralResponse.json();
+          } catch {
+            throw new Error('The invitation verification service returned an invalid response.');
+          }
 
-        let referralResult;
-        try {
-          referralResult = await referralResponse.json();
-        } catch {
-          throw new Error('The invitation verification service returned an invalid response.');
-        }
-
-        if (!referralResponse.ok || !referralResult.valid) {
-          throw new Error(referralResult.message || 'Invalid invitation code.');
+          if (!referralResponse.ok || !referralResult.valid) {
+            throw new Error(referralResult.message || 'Invalid invitation code.');
+          }
         }
 
         // Require every electoral location before creating an Auth account.
