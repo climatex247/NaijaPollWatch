@@ -67,9 +67,17 @@ function registerReferralRoutes(app, { pool, authenticate, getUserId }) {
                             AS qualified_referrals,
                         COUNT(*) FILTER (WHERE status = 'pending')::int
                             AS pending_referrals,
-                        COUNT(*)::int AS verified_members
-                     FROM referrals
-                     WHERE referrer_id = $1`,
+                        COUNT(*) FILTER (
+                            WHERE auth_user."emailVerified" IS TRUE
+                        )::int AS verified_members,
+                        COUNT(*) FILTER (
+                            WHERE auth_user.id IS NULL
+                               OR auth_user."emailVerified" IS NOT TRUE
+                        )::int AS awaiting_verification
+                     FROM referrals r
+                     LEFT JOIN neon_auth."user" auth_user
+                        ON auth_user.id::text = r.referred_user_id
+                     WHERE r.referrer_id = $1`,
                     [userId]
                 )
             ]);
