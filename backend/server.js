@@ -254,6 +254,14 @@ registerObserverAssignmentRoutes(app, {
     getUserId
 });
 
+const registerObserverLocationRoutes = require('./observer-location');
+await registerObserverLocationRoutes(app, {
+    pool,
+    authenticate,
+    requireAdmin,
+    getUserId
+});
+
 const registerObserverDeploymentIntelligenceRoutes = require('./observer-deployment-intelligence');
 registerObserverDeploymentIntelligenceRoutes(app, {
     pool,
