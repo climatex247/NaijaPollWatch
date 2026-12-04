@@ -26858,7 +26858,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
   }
 
   // frontend/auth-client.js
-  var NEON_AUTH_URL = "https://ep-lingering-sun-bcrshuk3.neonauth.c-16.us-east-1.aws.neon.tech/neondb/auth";
+  var NEON_AUTH_URL = "https://ep-quiet-dawn-beg2jee2.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth";
   var auth = createAuthClient2(NEON_AUTH_URL);
   window.NPW_AUTH = auth;
   console.log("Naija Poll Watch authentication client initialized.");
