@@ -26862,6 +26862,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
   // Keep the Neon adapter's JWT helper alongside the Better Auth client.
   var neonAuth = createInternalNeonAuth(NEON_AUTH_URL);
   window.NPW_AUTH = neonAuth.adapter;
-  window.NPW_GET_JWT = neonAuth.getJWTToken;
+  // Force a fresh session request so Neon returns the signed JWT in
+  // the set-auth-jwt response header instead of reusing the opaque cached ID.
+  window.NPW_GET_JWT = async () => {
+    const session = await neonAuth.adapter.getSession({
+      fetchOptions: {
+        headers: { "X-Force-Fetch": "true" }
+      }
+    });
+    return session?.data?.session?.token || null;
+  };
   console.log("Naija Poll Watch authentication client initialized.");
 })();
