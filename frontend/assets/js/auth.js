@@ -210,7 +210,7 @@
 
         // Neon Auth returns the signed JWT with the successful sign-in response.
         // Use it directly instead of making a second /get-session request.
-        const token = result?.data?.token || result?.data?.session?.token || await auth.getJWTToken();
+        const token = result?.data?.session?.access_token;
 
         if (!token) {
           throw new Error('Login succeeded, but no secure session token was returned. Please sign in again.');
