@@ -206,6 +206,26 @@ async function registerMemberProfileRoutes(app, getPool) {
                         : '';
 
                 const db = getPool();
+                const authAccount = await db.query(
+                    `SELECT email, "emailVerified"
+                     FROM neon_auth."user"
+                     WHERE id::text = $1
+                     LIMIT 1`,
+                    [req.memberUserId]
+                );
+
+                if (!authAccount.rowCount || authAccount.rows[0].emailVerified !== true) {
+                    return res.status(403).json({
+                        success: false,
+                        message: 'Please verify your email address before saving your membership profile.'
+                    });
+                }
+
+                // Use Neon Auth's database record as the source of truth,
+                // rather than relying on optional JWT email-verification claims.
+                req.memberEmail = String(authAccount.rows[0].email || '').trim().toLowerCase();
+                req.memberEmailVerified = true;
+
                 const existingAdmin = await db.query(
                     'SELECT role FROM admin_roles WHERE user_id = $1 LIMIT 1',
                     [req.memberUserId]
