@@ -33,11 +33,12 @@
   const registerForm = document.getElementById('registerForm');
 
   if (registerForm) {
-    const referralInput = document.getElementById('referralCode');
-    const invitationCode = new URLSearchParams(location.search).get('ref');
-    if (referralInput && invitationCode) {
-      referralInput.value = invitationCode.trim().toUpperCase().slice(0, 32);
+    const referralFromUrl = new URLSearchParams(location.search).get('ref');
+    if (referralFromUrl && /^[A-F0-9]{10,32}$/i.test(referralFromUrl.trim())) {
+      localStorage.setItem('NPW_REFERRAL_LINK_CODE', referralFromUrl.trim().toUpperCase());
     }
+    const invitationCode = (referralFromUrl ||
+      localStorage.getItem('NPW_REFERRAL_LINK_CODE') || '').trim().toUpperCase().slice(0, 32);
     const photoInput = document.getElementById('profilePhoto');
     const preview = document.getElementById('photoPreview');
 
@@ -94,8 +95,7 @@
           lgaCode: String(data.get('lga')),
           wardCode: String(data.get('ward')),
           pollingUnitCode: String(data.get('pollingUnit')),
-          referralCode: String(data.get('referralCode') || '')
-            .trim().toUpperCase().slice(0, 32)
+          referralCode: invitationCode
         };
 
         // A blank referral is allowed through this client check only so that
@@ -169,10 +169,9 @@
 
         if (result?.error) throw result.error;
 
-        sessionStorage.setItem(
-          'NPW_PENDING_PROFILE',
-          JSON.stringify(pendingProfile)
-        );
+        // Keep the invitation attribution with the pending profile while the
+        // member verifies their email and returns to sign in.
+        localStorage.setItem('NPW_PENDING_PROFILE', JSON.stringify(pendingProfile));
 
         showMessage(
           message,
@@ -220,7 +219,7 @@
 
         sessionStorage.setItem('NPW_AUTH_TOKEN', token);
 
-        const pending = sessionStorage.getItem('NPW_PENDING_PROFILE');
+        const pending = localStorage.getItem('NPW_PENDING_PROFILE');
 
         if (pending) {
           const profile = JSON.parse(pending);
@@ -240,7 +239,8 @@
             throw new Error(saved.message || 'Unable to save your membership profile.');
           }
 
-          sessionStorage.removeItem('NPW_PENDING_PROFILE');
+          localStorage.removeItem('NPW_PENDING_PROFILE');
+          localStorage.removeItem('NPW_REFERRAL_LINK_CODE');
 
           sessionStorage.setItem(
             'NPW_MEMBERSHIP_ID',
