@@ -252,7 +252,7 @@
         }
 
         showMessage(message, 'Login successful.', 'success');
-        location.href = '/';
+        location.href = '/dashboard/';
       });
     });
   }
