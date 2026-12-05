@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#073b78">
+<title>Main Menu | Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/app.css">
+<style>
+:root{--npw-blue:#073b78;--npw-red:#e32636;--npw-ink:#17243b;--npw-muted:#64748b;--npw-line:#e2e8f0}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fb;color:var(--npw-ink);font-family:Arial,sans-serif}
+.menu-wrap{max-width:1120px;margin:0 auto;padding:20px}
+.menu-header{background:linear-gradient(120deg,#052c60,#0757a5);color:#fff;border-radius:18px;padding:25px;margin-bottom:22px}
+.menu-header h1{margin:0 0 8px;font-size:clamp(24px,5vw,34px)}
+.menu-header p{margin:0;color:#dbeafe;line-height:1.6}
+.menu-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.menu-top a{color:var(--npw-blue);font-weight:700;text-decoration:none}
+.menu-section-title{margin:25px 0 12px;font-size:20px}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.menu-card{display:block;min-height:145px;padding:19px;background:#fff;border:1px solid var(--npw-line);border-radius:14px;text-decoration:none;color:inherit;box-shadow:0 3px 14px #10243a0a;transition:transform .15s,border-color .15s}
+.menu-card:hover{transform:translateY(-2px);border-color:#93c5fd}
+.menu-icon{font-size:27px;margin-bottom:12px}
+.menu-card h3{margin:0 0 7px;color:var(--npw-blue);font-size:17px}
+.menu-card p{margin:0;color:var(--npw-muted);font-size:13px;line-height:1.55}
+.menu-card.admin{border-left:4px solid var(--npw-red)}
+.menu-card.education{border-left:4px solid #0f766e}
+.menu-note{margin-top:22px;padding:15px;background:#fff;border:1px solid var(--npw-line);border-radius:12px;color:var(--npw-muted);font-size:13px;line-height:1.6}
+@media(max-width:520px){.menu-wrap{padding:12px}.menu-header{padding:20px}.menu-grid{grid-template-columns:1fr 1fr}.menu-card{padding:14px;min-height:155px}}
+@media(max-width:360px){.menu-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="menu-wrap">
+  <div class="menu-top">
+    <strong>🇳🇬 NAIJA POLL WATCH</strong>
+    <a href="/login/">Sign in with another account</a>
+  </div>
+  <header class="menu-header">
+    <h1>Main Menu</h1>
+    <p>Count It, Check and Confirm Vote. Select a service to continue.</p>
+  </header>
+
+  <h2 class="menu-section-title">Member Services</h2>
+  <section class="menu-grid" aria-label="Member services">
+    <a class="menu-card education" href="/education/">
+      <div class="menu-icon" aria-hidden="true">🎓</div>
+      <h3>Educational Centre</h3>
+      <p>Learning resources, election education, images, videos and audio lessons.</p>
+    </a>
+    <a class="menu-card" href="/election-reports/">
+      <div class="menu-icon" aria-hidden="true">📍</div>
+      <h3>GPS &amp; Field Reporting</h3>
+      <p>Capture GPS coordinates and submit polling-unit and election incident reports.</p>
+    </a>
+    <a class="menu-card" href="/election-reports/">
+      <div class="menu-icon" aria-hidden="true">🗳️</div>
+      <h3>Election Monitoring</h3>
+      <p>Submit and follow up on election reports and observations.</p>
+    </a>
+    <a class="menu-card" href="/community/">
+      <div class="menu-icon" aria-hidden="true">👥</div>
+      <h3>Community</h3>
+      <p>Connect with members, join discussions and share updates.</p>
+    </a>
+    <a class="menu-card" href="/referrals/">
+      <div class="menu-icon" aria-hidden="true">🔗</div>
+      <h3>Referral Programme</h3>
+      <p>Access your personal invitation link, referral history and rewards.</p>
+    </a>
+    <a class="menu-card" href="/referrals/">
+      <div class="menu-icon" aria-hidden="true">💳</div>
+      <h3>Wallet &amp; Rewards</h3>
+      <p>Check your balance and manage eligible airtime, data and withdrawal requests.</p>
+    </a>
+    <a class="menu-card" href="/dashboard/">
+      <div class="menu-icon" aria-hidden="true">📊</div>
+      <h3>My Dashboard</h3>
+      <p>Review your activity, reports, referral balance and notifications.</p>
+    </a>
+    <a class="menu-card" href="/member-records/">
+      <div class="menu-icon" aria-hidden="true">🗂️</div>
+      <h3>My Records</h3>
+      <p>View your membership details and activity history.</p>
+    </a>
+    <a class="menu-card" href="/messaging/">
+      <div class="menu-icon" aria-hidden="true">✉️</div>
+      <h3>Messages</h3>
+      <p>Communicate with other members.</p>
+    </a>
+    <a class="menu-card" href="/notifications/">
+      <div class="menu-icon" aria-hidden="true">🔔</div>
+      <h3>Notifications</h3>
+      <p>View important account updates and alerts.</p>
+    </a>
+    <a class="menu-card" href="/profile/">
+      <div class="menu-icon" aria-hidden="true">👤</div>
+      <h3>My Profile</h3>
+      <p>View and manage your member profile.</p>
+    </a>
+    <a class="menu-card" href="/feedback/">
+      <div class="menu-icon" aria-hidden="true">💬</div>
+      <h3>Feedback Centre</h3>
+      <p>Send suggestions, questions and complaints.</p>
+    </a>
+    <a class="menu-card" href="/ai-assistant/">
+      <div class="menu-icon" aria-hidden="true">🤖</div>
+      <h3>AI Assistant</h3>
+      <p>Get support with election and civic information.</p>
+    </a>
+  </section>
+
+  <h2 class="menu-section-title">Administration</h2>
+  <section class="menu-grid" aria-label="Administration">
+    <a class="menu-card admin" href="/admin/">
+      <div class="menu-icon" aria-hidden="true">🛡️</div>
+      <h3>Admin Control Panel</h3>
+      <p>Authorised administrators can manage monitoring, members, referrals, reports and rewards.</p>
+    </a>
+  </section>
+
+  <p class="menu-note">Administrative data and actions remain subject to server-side administrator permissions. The founder and existing referral-registration rules are not changed by this menu.</p>
+</main>
+</body>
+</html>
