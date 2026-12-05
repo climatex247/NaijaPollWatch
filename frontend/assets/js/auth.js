@@ -251,8 +251,8 @@
           }
         }
 
-        showMessage(message, 'Login successful.', 'success');
-        location.href = '/dashboard/';
+        showMessage(message, 'Login successful. Opening your dashboard…', 'success');
+        window.location.assign('/dashboard/index.html');
       });
     });
   }
