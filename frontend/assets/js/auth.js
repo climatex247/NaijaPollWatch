@@ -251,8 +251,8 @@
           }
         }
 
-        showMessage(message, 'Login successful. Opening your dashboard…', 'success');
-        window.location.assign('/dashboard/index.html');
+        showMessage(message, 'Login successful. Opening the main menu…', 'success');
+        window.location.assign('/menu/');
       });
     });
   }
