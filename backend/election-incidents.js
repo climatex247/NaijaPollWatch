@@ -45,8 +45,43 @@ function registerElectionIncidentRoutes(app, {
     getUserId,
     requireAdmin
 }) {
+    // Backward-compatible endpoints for older cached report pages.
+    app.post('/api/election-reports', authenticate, (req, res, next) => {
+        const legacyTypes = {
+            'vote_buying': 'vote_buying',
+            'voter_intimidation': 'voter_intimidation',
+            'violence': 'violence',
+            'ballot_irregularity': 'electoral_malpractice',
+            'accreditation_issue': 'electoral_malpractice',
+            'polling_delay': 'polling_unit_disruption',
+            'result_irregularity': 'result_manipulation',
+            'other': 'other'
+        };
+        req.body = {
+            ...req.body,
+            incidentType: legacyTypes[req.body.incidentType || req.body.category] || req.body.incidentType || 'other',
+            title: req.body.title || (cleanText(req.body.election_type, 80) + ' - ' + cleanText(req.body.category, 80)),
+            occurredAt: req.body.occurredAt || req.body.election_date,
+            stateCode: req.body.stateCode || req.body.state,
+            lgaCode: req.body.lgaCode || req.body.lga,
+            wardCode: req.body.wardCode || req.body.ward,
+            pollingUnitCode: req.body.pollingUnitCode || req.body.polling_unit,
+            evidence: req.body.evidence || (req.body.evidence_url ? [{
+                filename: 'Evidence link', mimeType: 'text/uri-list',
+                url: req.body.evidence_url, description: 'Submitted evidence link'
+            }] : [])
+        };
+        req.url = '/api/incidents';
+        next();
+    });
+
+    app.get('/api/election-reports/mine', authenticate, (req, res, next) => {
+        req.url = '/api/incidents/my-reports';
+        next();
+    });
+
     // Submit a new election incident (supports duplicate-safe offline sync).
-    app.post('/api/incidents', authenticate, async (req, res) => {
+    app.post('/api/incidents', authenticate, async (req, res, next) => {
         try {
             const userId = getUserId(req);
 
