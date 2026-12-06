@@ -68,13 +68,14 @@ button{background:#0757a5;color:white;border:0;border-radius:9px;padding:12px 16
  }).finally(load);
  document.getElementById('uploadForm').addEventListener('submit', async event => {
    event.preventDefault();
+   const form = event.currentTarget;
    const button = document.getElementById('uploadButton');
    button.disabled = true; message.textContent = 'Uploading…';
    try {
-     const response = await fetch('/api/education', { method:'POST', headers, body:new FormData(event.currentTarget) });
+     const response = await fetch('/api/education', { method:'POST', headers, body:new FormData(form) });
      const data = await response.json();
      if (!response.ok) throw new Error(data.message || 'Upload failed.');
-     event.currentTarget.reset(); message.textContent = 'Learning material published successfully.'; await load();
+     form.reset(); message.textContent = 'Learning material published successfully.'; await load();
    } catch(error) { message.textContent = error.message; }
    finally { button.disabled = false; }
  });
