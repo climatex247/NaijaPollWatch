@@ -78,22 +78,22 @@
 
           <div class="report-field">
             <label for="reportState">State</label>
-            <input id="reportState" maxlength="100" placeholder="State" required>
+            <select id="reportState" required><option value="">Loading states…</option></select>
           </div>
 
           <div class="report-field">
             <label for="reportLga">Local Government Area</label>
-            <input id="reportLga" maxlength="120" placeholder="LGA">
+            <select id="reportLga" required disabled><option value="">Select state first</option></select>
           </div>
 
           <div class="report-field">
             <label for="reportWard">Ward</label>
-            <input id="reportWard" maxlength="120" placeholder="Ward">
+            <select id="reportWard" required disabled><option value="">Select LGA first</option></select>
           </div>
 
           <div class="report-field">
             <label for="pollingUnit">Polling unit</label>
-            <input id="pollingUnit" maxlength="160" placeholder="Polling unit name or number">
+            <select id="pollingUnit" required disabled><option value="">Select ward first</option></select>
           </div>
 
           <div class="report-field">
