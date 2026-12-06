@@ -9,11 +9,23 @@
   const gpsStatus = document.getElementById('gpsStatus');
 
   const statusNames = {
-    pending: 'Pending review',
-    reviewing: 'Under review',
+    submitted: 'Submitted',
+    under_review: 'Under review',
     verified: 'Verified',
     resolved: 'Resolved',
     rejected: 'Rejected'
+  };
+
+  const incidentTypes = {
+    'Vote buying': 'vote_buying',
+    'Intimidation': 'voter_intimidation',
+    'Violence': 'violence',
+    'Ballot irregularity': 'electoral_malpractice',
+    'Accreditation issue': 'electoral_malpractice',
+    'Polling delay': 'polling_unit_disruption',
+    'Result irregularity': 'result_manipulation',
+    'Disinformation': 'other',
+    'Other': 'other'
   };
 
   function node(tag, className, text) {
@@ -79,12 +91,12 @@
       const title = node(
         'h3',
         '',
-        report.reference || report.report_reference || 'Election report'
+        report.incident_reference || 'Election report'
       );
 
       const meta = node('div', 'report-meta');
       meta.append(
-        node('span', '', report.category || 'Incident'),
+        node('span', '', String(report.incident_type || 'Incident').replaceAll('_', ' ')),
         node('span', '', dateText(report.created_at)),
         node(
           'span',
@@ -94,10 +106,10 @@
       );
 
       const location = [
-        report.polling_unit,
-        report.ward,
-        report.lga,
-        report.state
+        report.polling_unit_code,
+        report.ward_code,
+        report.lga_code,
+        report.state_code
       ].filter(Boolean).join(', ');
 
       card.append(
@@ -124,10 +136,8 @@
     history.replaceChildren(node('p', 'report-muted', 'Loading your reports...'));
 
     try {
-      const result = await window.NPW_API.get('/api/election-reports/mine');
-      const reports = Array.isArray(result)
-        ? result
-        : result.reports || result.items || [];
+      const result = await window.NPW_API.get('/api/incidents/my-reports');
+      const reports = result.incidents || [];
 
       renderReports(reports);
     } catch (error) {
@@ -144,20 +154,25 @@
     notice.className = 'report-notice';
 
     const payload = {
-      election_type: document.getElementById('electionType').value,
-      election_date: document.getElementById('electionDate').value,
-      category: document.getElementById('reportCategory').value,
-      state: document.getElementById('reportState').value.trim(),
-      lga: document.getElementById('reportLga').value.trim(),
-      ward: document.getElementById('reportWard').value.trim(),
-      polling_unit: document.getElementById('pollingUnit').value.trim(),
+      incidentType: incidentTypes[document.getElementById('reportCategory').value] || 'other',
+      title: document.getElementById('electionType').value + ' - ' + document.getElementById('reportCategory').value,
+      occurredAt: document.getElementById('electionDate').value
+        ? new Date(document.getElementById('electionDate').value + 'T12:00:00').toISOString()
+        : '',
+      stateCode: document.getElementById('reportState').value.trim(),
+      lgaCode: document.getElementById('reportLga').value.trim(),
+      wardCode: document.getElementById('reportWard').value.trim(),
+      pollingUnitCode: document.getElementById('pollingUnit').value.trim(),
       description: document.getElementById('reportDescription').value.trim(),
-      evidence_url: document.getElementById('evidenceUrl').value.trim() || null,
+      evidence: document.getElementById('evidenceUrl').value.trim()
+        ? [{ filename: 'Evidence link', mimeType: 'text/uri-list', url: document.getElementById('evidenceUrl').value.trim(), description: 'Submitted evidence link' }]
+        : [],
       latitude: document.getElementById('reportLatitude').value || null,
-      longitude: document.getElementById('reportLongitude').value || null
+      longitude: document.getElementById('reportLongitude').value || null,
+      severity: 'medium'
     };
 
-    if (!payload.description || !payload.state || !payload.category) {
+    if (!payload.description || !payload.stateCode || !payload.incidentType || !payload.occurredAt) {
       notify('Complete the required report fields.', 'error');
       return;
     }
@@ -166,8 +181,8 @@
     submitButton.textContent = 'Submitting...';
 
     try {
-      const result = await window.NPW_API.post('/api/election-reports', payload);
-      const reference = result.reference || result.report?.reference;
+      const result = await window.NPW_API.post('/api/incidents', payload);
+      const reference = result.incident?.incident_reference;
 
       form.reset();
       gpsStatus.textContent = 'GPS location has not been captured. You can still submit a report without GPS.';
