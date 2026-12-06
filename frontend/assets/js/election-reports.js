@@ -28,6 +28,64 @@
     'Other': 'other'
   };
 
+
+  async function loadOptions(url, select, label, key) {
+    select.disabled = true;
+    select.replaceChildren(new Option('Loading…', ''));
+    const data = await window.NPW_API.get(url);
+    const items = data[key] || [];
+    select.replaceChildren(new Option(label, ''));
+    for (const item of items) select.add(new Option(item.name, item.code));
+    select.disabled = items.length === 0;
+    if (!items.length) select.replaceChildren(new Option('No options available', ''));
+  }
+
+  async function loadStates() {
+    try {
+      await loadOptions('/api/geo/states', document.getElementById('reportState'), 'Select state', 'states');
+    } catch (error) {
+      document.getElementById('reportState').replaceChildren(new Option('Could not load states — refresh page', ''));
+      notify(error.message || 'Could not load INEC states.', 'error');
+    }
+  }
+
+  const stateSelect = document.getElementById('reportState');
+  const lgaSelect = document.getElementById('reportLga');
+  const wardSelect = document.getElementById('reportWard');
+  const pollingSelect = document.getElementById('pollingUnit');
+
+  stateSelect.addEventListener('change', async () => {
+    lgaSelect.replaceChildren(new Option('Select LGA', ''));
+    wardSelect.replaceChildren(new Option('Select LGA first', ''));
+    pollingSelect.replaceChildren(new Option('Select ward first', ''));
+    lgaSelect.disabled = wardSelect.disabled = pollingSelect.disabled = true;
+    if (!stateSelect.value) return;
+    try {
+      await loadOptions('/api/geo/lgas?stateCode=' + encodeURIComponent(stateSelect.value), lgaSelect, 'Select LGA', 'lgas');
+    } catch (error) { notify(error.message || 'Could not load LGAs.', 'error'); }
+  });
+
+  lgaSelect.addEventListener('change', async () => {
+    wardSelect.replaceChildren(new Option('Select ward', ''));
+    pollingSelect.replaceChildren(new Option('Select ward first', ''));
+    wardSelect.disabled = pollingSelect.disabled = true;
+    if (!stateSelect.value || !lgaSelect.value) return;
+    try {
+      const query = '?stateCode=' + encodeURIComponent(stateSelect.value) + '&lgaCode=' + encodeURIComponent(lgaSelect.value);
+      await loadOptions('/api/geo/wards' + query, wardSelect, 'Select ward', 'wards');
+    } catch (error) { notify(error.message || 'Could not load wards.', 'error'); }
+  });
+
+  wardSelect.addEventListener('change', async () => {
+    pollingSelect.replaceChildren(new Option('Select polling unit', ''));
+    pollingSelect.disabled = true;
+    if (!stateSelect.value || !lgaSelect.value || !wardSelect.value) return;
+    try {
+      const query = '?stateCode=' + encodeURIComponent(stateSelect.value) + '&lgaCode=' + encodeURIComponent(lgaSelect.value) + '&wardCode=' + encodeURIComponent(wardSelect.value);
+      await loadOptions('/api/geo/polling-units' + query, pollingSelect, 'Select polling unit', 'pollingUnits');
+    } catch (error) { notify(error.message || 'Could not load polling units.', 'error'); }
+  });
+
   function node(tag, className, text) {
     const item = document.createElement(tag);
     if (className) item.className = className;
@@ -159,10 +217,10 @@
       occurredAt: document.getElementById('electionDate').value
         ? new Date(document.getElementById('electionDate').value + 'T12:00:00').toISOString()
         : '',
-      stateCode: document.getElementById('reportState').value.trim(),
-      lgaCode: document.getElementById('reportLga').value.trim(),
-      wardCode: document.getElementById('reportWard').value.trim(),
-      pollingUnitCode: document.getElementById('pollingUnit').value.trim(),
+      stateCode: stateSelect.value,
+      lgaCode: lgaSelect.value,
+      wardCode: wardSelect.value,
+      pollingUnitCode: pollingSelect.value,
       description: document.getElementById('reportDescription').value.trim(),
       evidence: document.getElementById('evidenceUrl').value.trim()
         ? [{ filename: 'Evidence link', mimeType: 'text/uri-list', url: document.getElementById('evidenceUrl').value.trim(), description: 'Submitted evidence link' }]
@@ -172,7 +230,7 @@
       severity: 'medium'
     };
 
-    if (!payload.description || !payload.stateCode || !payload.incidentType || !payload.occurredAt) {
+    if (!payload.description || !payload.stateCode || !payload.lgaCode || !payload.wardCode || !payload.pollingUnitCode || !payload.incidentType || !payload.occurredAt) {
       notify('Complete the required report fields.', 'error');
       return;
     }
@@ -181,6 +239,10 @@
     submitButton.textContent = 'Submitting...';
 
     try {
+      await window.NPW_API.post('/api/geo/validate', {
+        stateCode: payload.stateCode, lgaCode: payload.lgaCode,
+        wardCode: payload.wardCode, pollingUnitCode: payload.pollingUnitCode
+      });
       const result = await window.NPW_API.post('/api/incidents', payload);
       const reference = result.incident?.incident_reference;
 
@@ -194,6 +256,8 @@
       );
 
       await loadReports();
+      await loadStates();
+      lgaSelect.disabled = wardSelect.disabled = pollingSelect.disabled = true;
     } catch (error) {
       notify(error.message || 'Your report could not be submitted.', 'error');
     } finally {
@@ -207,5 +271,6 @@
     return;
   }
 
+  loadStates();
   loadReports();
 })();
