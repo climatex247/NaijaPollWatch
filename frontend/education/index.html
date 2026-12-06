@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#073b78">
+<title>Educational Centre | Naija Poll Watch</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#17243b;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1050px;margin:auto;padding:18px}
+header{background:linear-gradient(120deg,#052c60,#0757a5);color:white;border-radius:16px;padding:22px}
+header a{color:#dbeafe;text-decoration:none;font-weight:bold}h1{margin:14px 0 8px;font-size:28px}header p{line-height:1.5;color:#dbeafe}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin:18px 0}
+h2{font-size:20px;margin:0 0 14px}.muted{color:#64748b;font-size:14px;line-height:1.5}
+form{display:grid;gap:12px}label{font-weight:bold;font-size:14px}input,textarea{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}textarea{min-height:85px;resize:vertical}
+button{background:#0757a5;color:white;border:0;border-radius:9px;padding:12px 16px;font-weight:bold;cursor:pointer}button:disabled{opacity:.55}
+#message{margin-top:10px;font-size:14px}.resources{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.item{background:white;border:1px solid #e2e8f0;border-radius:13px;padding:14px;min-width:0}.item h3{margin:0 0 8px;color:#073b78;font-size:17px}.item p{color:#64748b;font-size:14px;white-space:pre-wrap}
+.item img,.item video{width:100%;max-height:260px;object-fit:contain;background:#0f172a;border-radius:8px}.item audio{width:100%}.item a{color:#0757a5;font-weight:bold;overflow-wrap:anywhere}.meta{font-size:12px;color:#64748b;margin:8px 0}
+.delete{background:#b42332;margin-top:10px;padding:8px 12px}.hidden{display:none!important}
+@media(max-width:520px){.wrap{padding:11px}header{padding:18px}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header><div class="top"><strong>🇳🇬 NAIJA POLL WATCH</strong><a href="/menu/">← Main Menu</a></div><h1>🎓 Educational Centre</h1><p>Learn about elections, democratic participation, voter rights, responsible civic engagement and how to report incidents safely.</p></header>
+<section id="uploadPanel" class="panel hidden">
+<h2>Administrator: Publish learning material</h2>
+<p class="muted">Upload an image, video, audio lesson or PDF. Maximum file size: 50 MB.</p>
+<form id="uploadForm">
+<div><label for="title">Resource title</label><input id="title" name="title" maxlength="180" required placeholder="e.g. Understanding the voting process"></div>
+<div><label for="description">Description</label><textarea id="description" name="description" maxlength="5000" placeholder="Briefly describe this learning material"></textarea></div>
+<div><label for="media">Choose image, video, audio or PDF</label><input id="media" name="media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/wav,audio/ogg,application/pdf" required></div>
+<button id="uploadButton" type="submit">Upload learning material</button>
+</form><div id="message" role="status"></div>
+</section>
+<section class="panel"><h2>Learning materials</h2><p class="muted">Resources published by Naija Poll Watch administrators.</p><div id="resources" class="resources"><p class="muted">Loading educational resources…</p></div></section>
+</main>
+<script>
+(() => {
+ const token = sessionStorage.getItem('NPW_AUTH_TOKEN');
+ const resources = document.getElementById('resources');
+ const uploadPanel = document.getElementById('uploadPanel');
+ const message = document.getElementById('message');
+ if (!token) { location.replace('/login/'); return; }
+ const headers = { Authorization: 'Bearer ' + token };
+ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ async function load() {
+   resources.innerHTML = '<p class="muted">Loading…</p>';
+   try {
+     const response = await fetch('/api/education', { headers, cache:'no-store' });
+     const data = await response.json();
+     if (!response.ok) throw new Error(data.message || 'Unable to load resources.');
+     if (!data.resources.length) { resources.innerHTML = '<p class="muted">No learning materials have been published yet.</p>'; return; }
+     resources.innerHTML = data.resources.map(item => {
+       let media = '';
+       if (item.media_type === 'image') media = '<img loading="lazy" src="' + esc(item.url) + '" alt="' + esc(item.title) + '">';
+       else if (item.media_type === 'video') media = '<video controls preload="metadata" src="' + esc(item.url) + '"></video>';
+       else if (item.media_type === 'audio') media = '<audio controls preload="none" src="' + esc(item.url) + '"></audio>';
+       else media = '<a href="' + esc(item.url) + '" target="_blank" rel="noopener">Open PDF document</a>';
+       return '<article class="item"><h3>' + esc(item.title) + '</h3>' + media + '<p>' + esc(item.description) + '</p><div class="meta">' + esc(item.media_type.toUpperCase()) + ' · ' + new Date(item.created_at).toLocaleDateString() + '</div>' + (uploadPanel.classList.contains('hidden') ? '' : '<button class="delete" data-delete="' + item.id + '">Delete resource</button>') + '</article>';
+     }).join('');
+   } catch (error) { resources.innerHTML = '<p class="muted">' + esc(error.message) + '</p>'; }
+ }
+ fetch('/api/education', { headers, cache:'no-store' }).then(async response => {
+   if (response.status === 403) uploadPanel.classList.add('hidden');
+   else if (response.ok) uploadPanel.classList.remove('hidden');
+   await load();
+ }).catch(() => load());
+ document.getElementById('uploadForm').addEventListener('submit', async event => {
+   event.preventDefault();
+   const button = document.getElementById('uploadButton');
+   button.disabled = true; message.textContent = 'Uploading…';
+   try {
+     const response = await fetch('/api/education', { method:'POST', headers, body:new FormData(event.currentTarget) });
+     const data = await response.json();
+     if (!response.ok) throw new Error(data.message || 'Upload failed.');
+     event.currentTarget.reset(); message.textContent = 'Learning material published successfully.'; await load();
+   } catch(error) { message.textContent = error.message; }
+   finally { button.disabled = false; }
+ });
+ resources.addEventListener('click', async event => {
+   const button = event.target.closest('[data-delete]');
+   if (!button || !confirm('Delete this learning material?')) return;
+   button.disabled = true;
+   try {
+     const response = await fetch('/api/education/' + encodeURIComponent(button.dataset.delete), { method:'DELETE', headers });
+     const data = await response.json();
+     if (!response.ok) throw new Error(data.message || 'Delete failed.');
+     await load();
+   } catch(error) { alert(error.message); button.disabled = false; }
+ });
+})();
+</script>
+</body>
+</html>
