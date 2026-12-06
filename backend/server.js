@@ -60,6 +60,12 @@ app.use(express.static(
     path.join(__dirname, '../frontend')
 ));
 
+// Serve the branded SVG favicon for browsers requesting the conventional ICO path.
+app.get('/favicon.ico', (req, res) => {
+    res.type('image/svg+xml');
+    res.sendFile(path.join(__dirname, '../frontend/favicon.svg'));
+});
+
 app.get('/api/health', (req, res) => {
     res.json({
         success: true,
