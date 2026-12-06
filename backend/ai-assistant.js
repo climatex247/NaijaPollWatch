@@ -43,9 +43,10 @@ function createAIAssistantRouter(pool, authenticate, getUserId) {
   const router = express.Router();
   router.use(authenticate);
 
-  const endpoint = process.env.AI_API_URL;
-  const apiKey = process.env.AI_API_KEY;
-  const model = process.env.AI_MODEL;
+  // Google Gemini is the AI provider. The key stays on the server.
+  const apiKey = process.env.GEMINI_API_KEY;
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   router.get('/conversations', async (req, res) => {
     try {
@@ -93,7 +94,7 @@ function createAIAssistantRouter(pool, authenticate, getUserId) {
     if (!content || content.length > 4000) {
       return res.status(400).json({ error: 'Message must contain 1–4000 characters' });
     }
-    if (!endpoint || !apiKey || !model) {
+    if (!apiKey) {
       return res.status(503).json({
         error: 'AI service is not configured. Please try again later.'
       });
@@ -123,28 +124,39 @@ function createAIAssistantRouter(pool, authenticate, getUserId) {
       );
 
       const system = SYSTEM_GUIDE.replaceAll('{{LANGUAGE}}', LANGUAGE_NAMES[language]);
-      const messages = [
-        { role: 'system', content: system },
-        ...history.rows.reverse(),
-        { role: 'user', content }
+      const contents = [
+        ...history.rows.reverse().map(item => ({
+          role: item.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: item.content }]
+        })),
+        { role: 'user', parts: [{ text: content }] }
       ];
 
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          'x-goog-api-key': apiKey,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ model, messages, temperature: 0.3 })
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents,
+          generationConfig: { temperature: 0.3, maxOutputTokens: 1200 }
+        })
       });
 
       if (!response.ok) {
-        console.error('AI provider returned HTTP', response.status);
+        const providerError = await response.json().catch(() => ({}));
+        console.error('Gemini API returned HTTP', response.status,
+          providerError.error?.status || 'provider_error');
         return res.status(502).json({ error: 'AI service is temporarily unavailable' });
       }
 
       const data = await response.json();
-      const answer = data.choices?.[0]?.message?.content;
+      const answer = (data.candidates?.[0]?.content?.parts || [])
+        .map(part => part.text || '')
+        .join('')
+        .trim();
       if (typeof answer !== 'string' || !answer.trim()) {
         return res.status(502).json({ error: 'AI returned an empty response' });
       }
