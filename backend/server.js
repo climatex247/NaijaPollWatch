@@ -293,6 +293,9 @@ const registerElectionObservationRoutes = require('./election-observations');
         requireAdmin
     });
 
+    const registerEducationRoutes = require('./education-centre');
+    registerEducationRoutes(app, { pool, authenticate, getUserId });
+
     app.use('/api/admin', createAdminRouter(pool, authenticate, getUserId));
 
     app.use('/api/admin', createAdminPlatformRouter({
