@@ -16,6 +16,9 @@
     "jose": "^6.2.15",
     "nodemailer": "^10.3.1",
     "pg": "^8.23.1",
-    "nigeria-inec-geo": "^1.0.0"
+    "nigeria-inec-geo": "^1.0.0",
+    "@aws-sdk/client-s3": "^3.850.0",
+    "@aws-sdk/s3-request-presigner": "^3.850.0",
+    "multer": "^2.0.2"
   }
 }
