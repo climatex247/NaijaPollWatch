@@ -1,0 +1,10 @@
+/* Naija Poll Watch shared brand identity */
+:root{--npw-blue:#0638ad;--npw-red:#ed1c2e}
+body{position:relative;isolation:isolate}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:url('/assets/brand/naija-poll-watch-logo.jpg');background-repeat:no-repeat;background-position:center;background-size:min(72vw,560px) auto;opacity:.045}
+.npw-brand-logo{display:block;width:min(82vw,360px);height:auto;max-height:520px;object-fit:contain;margin:0 auto 24px;filter:drop-shadow(0 8px 18px #001b4430)}
+.npw-contact-link{color:inherit;overflow-wrap:anywhere}
+.npw-site-contact{background:#052c60;color:#fff;padding:24px 16px;text-align:center;line-height:1.9}
+.npw-site-contact a{color:#fff;font-weight:700}
+.npw-site-contact .npw-contact-title{font-size:1.15rem;font-weight:700}
+@media(prefers-reduced-transparency:reduce){body::before{opacity:.025}}
