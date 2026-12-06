@@ -1,0 +1,23 @@
+/* Shared baseline styles for Naija Poll Watch pages that reference app.css. */
+:root {
+  color-scheme: light;
+  --npw-blue: #073b78;
+  --npw-red: #e32636;
+  --npw-ink: #17243b;
+  --npw-muted: #64748b;
+  --npw-line: #e2e8f0;
+}
+html { min-height: 100%; }
+body {
+  margin: 0;
+  color: var(--npw-ink);
+  background: #f5f7fb;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+a { color: var(--npw-blue); }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .65; }
+img, video { max-width: 100%; }
+:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
