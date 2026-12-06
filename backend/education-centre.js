@@ -57,18 +57,21 @@ function registerEducationRoutes(app, { pool, authenticate, getUserId }) {
     )
   `);
 
+  app.get('/api/education/admin-access', authenticate, requireAdmin, (req, res) => {
+    res.json({ success: true, canManage: true, role: req.adminRole });
+  });
+
   app.get('/api/education', authenticate, async (req, res) => {
     try {
       await ready;
       const result = await pool.query(
-        'SELECT id, title, description, media_type, mime_type, original_name, created_at FROM education_resources ORDER BY created_at DESC LIMIT 100'
+        'SELECT id, title, description, media_type, mime_type, original_name, object_key, created_at FROM education_resources ORDER BY created_at DESC LIMIT 100'
       );
       const items = await Promise.all(result.rows.map(async row => {
-        const command = new GetObjectCommand({
-          Bucket: BUCKET,
-          Key: (await pool.query('SELECT object_key FROM education_resources WHERE id = $1', [row.id])).rows[0].object_key
-        });
-        return { ...row, url: await getSignedUrl(s3, command, { expiresIn: 3600 }) };
+        const command = new GetObjectCommand({ Bucket: BUCKET, Key: row.object_key });
+        const url = await getSignedUrl(s3, command, { expiresIn: 3600 });
+        const { object_key, ...resource } = row;
+        return { ...resource, url };
       }));
       res.json({ success: true, resources: items });
     } catch (error) {
