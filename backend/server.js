@@ -228,6 +228,9 @@ async function startServer() {
     const authContext = await registerMemberProfileRoutes(app, () => pool);
     const { authenticate, getUserId } = authContext;
 
+    const createAIAssistantRouter = require('./ai-assistant');
+    app.use('/api/ai-assistant', createAIAssistantRouter(pool, authenticate, getUserId));
+
     const registerReferralRoutes = require('./referral-routes');
     registerReferralRoutes(app, {
         pool,
