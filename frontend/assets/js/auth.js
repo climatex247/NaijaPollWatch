@@ -217,6 +217,7 @@
         }
 
         sessionStorage.setItem('NPW_AUTH_TOKEN', token);
+        localStorage.setItem('NPW_AUTH_TOKEN', token);
 
         const pending = localStorage.getItem('NPW_PENDING_PROFILE');
 
