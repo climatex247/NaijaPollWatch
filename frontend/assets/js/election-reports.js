@@ -149,7 +149,7 @@
       const title = node(
         'h3',
         '',
-        report.incident_reference || 'Election report'
+        report.title || report.incident_reference || 'Election report'
       );
 
       const meta = node('div', 'report-meta');
@@ -180,10 +180,19 @@
         card.append(node('p', 'report-muted', `Location: ${location}`));
       }
 
-      if (report.admin_response) {
+      const officialResponse = report.resolution_notes || report.admin_response;
+      if (officialResponse) {
         card.append(
-          node('p', 'report-muted', `Official response: ${report.admin_response}`)
+          node('p', 'report-muted', `Official update: ${officialResponse}`)
         );
+      }
+      if (report.latitude != null && report.longitude != null) {
+        const gps = node(
+          'p',
+          'report-muted',
+          `GPS: ${Number(report.latitude).toFixed(6)}, ${Number(report.longitude).toFixed(6)}`
+        );
+        card.append(gps);
       }
 
       history.append(card);
