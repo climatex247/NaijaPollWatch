@@ -30,6 +30,7 @@ button:disabled{opacity:.55}
 .report{padding:14px;border:1px solid var(--border);border-radius:8px;margin:10px 0}
 .report strong{color:var(--blue)}
 .muted{color:#65758a;font-size:12px}
+.gps-map{margin-top:10px}.gps-map iframe{display:block;width:100%;height:230px;border:0;border-radius:8px}.gps-map a{display:inline-block;margin-top:8px;color:#123f78;font-weight:bold;font-size:13px}
 @media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:15px}}
 </style>
   <link rel="stylesheet" href="/assets/css/npw-brand.css?v=3">
@@ -114,6 +115,7 @@ button:disabled{opacity:.55}
 <label data-i18n="gps_location">GPS Location</label>
 <button type="button" class="gps" id="gpsButton" data-i18n="capture_gps">Capture my GPS location</button>
 <p class="muted" id="gpsStatus" data-i18n="gps_not_captured">GPS coordinates have not been captured.</p>
+<div id="gpsMap" class="gps-map" hidden></div>
 </div>
 </div>
 
@@ -143,9 +145,47 @@ button:disabled{opacity:.55}
 
 let latitude = null;
 let longitude = null;
+        clearGpsMap();
 
 const $ = id => document.getElementById(id);
 const t = (key, vars) => window.NPW_I18N ? window.NPW_I18N.t(key, vars) : key;
+function showGpsMap(lat, lng) {
+    const container = $('gpsMap');
+    container.replaceChildren();
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
+        lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        container.hidden = true;
+        return;
+    }
+
+    const span = 0.01;
+    const params = new URLSearchParams({
+        bbox: [lng - span, lat - span, lng + span, lat + span].join(','),
+        layer: 'mapnik',
+        marker: lat + ',' + lng
+    });
+    const frame = document.createElement('iframe');
+    frame.title = 'Map showing captured GPS location';
+    frame.loading = 'lazy';
+    frame.referrerPolicy = 'no-referrer';
+    frame.src = 'https://www.openstreetmap.org/export/embed.html?' + params.toString();
+
+    const link = document.createElement('a');
+    link.href = 'https://www.google.com/maps?q=' + encodeURIComponent(lat + ',' + lng);
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Open this location in Google Maps';
+
+    container.append(frame, link);
+    container.hidden = false;
+}
+
+function clearGpsMap() {
+    const container = $('gpsMap');
+    container.replaceChildren();
+    container.hidden = true;
+}
+
 const form = $('incidentForm');
 
 function showMessage(message, type) {
@@ -329,6 +369,7 @@ $('gpsButton').addEventListener('click', async () => {
         const position = await window.NPW_GPS.getCurrentPosition();
         latitude = position.latitude;
         longitude = position.longitude;
+        showGpsMap(latitude, longitude);
 
         $('gpsStatus').textContent =
             t('gps_location_captured', {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(position.accuracy)});
