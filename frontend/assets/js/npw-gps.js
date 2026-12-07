@@ -35,7 +35,7 @@ window.NPW_GPS = {
 
       const highAccuracy = {
         enableHighAccuracy: true,
-        timeout: 12000,
+        timeout: 30000,
         maximumAge: 0,
         ...options
       };
@@ -50,12 +50,10 @@ window.NPW_GPS = {
 
         capture({
           enableHighAccuracy: false,
-          timeout: 20000,
-          maximumAge: 60000,
           ...options,
           enableHighAccuracy: false,
-          timeout: 20000,
-          maximumAge: 60000
+          timeout: 45000,
+          maximumAge: 120000
         }).then(resolve).catch(fallbackError => {
           reject(fallbackError);
         });
