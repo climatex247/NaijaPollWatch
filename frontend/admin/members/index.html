@@ -93,8 +93,8 @@
         <strong id="statPending">—</strong>
       </article>
       <article class="card">
-        <span>Suspended Members</span>
-        <strong id="statSuspended">—</strong>
+        <span>Verified Email Accounts</span>
+        <strong id="statVerified">—</strong>
       </article>
     </section>
 
@@ -108,17 +108,18 @@
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="pending">Pending</option>
-          <option value="suspended">Suspended</option>
-          <option value="blocked">Blocked</option>
+          
         </select>
         <select id="roleFilter">
           <option value="">All roles</option>
           <option value="Member">Member</option>
           <option value="Volunteer">Volunteer</option>
-          <option value="Youth Leader">Youth Leader</option>
-          <option value="Women Leader">Women Leader</option>
+          <option value="Journalist">Journalist</option>
           <option value="Politician">Politician</option>
-          <option value="Coordinator">Coordinator</option>
+          <option value="Ward Leader">Ward Leader</option>
+          <option value="Women Leader">Women Leader</option>
+          <option value="Youth Leader">Youth Leader</option>
+          <option value="Election Observer">Election Observer</option>
           <option value="Other">Other</option>
         </select>
         <button id="searchMembers">Search</button>
@@ -132,13 +133,15 @@
               <th>Membership No.</th>
               <th>Phone</th>
               <th>Location</th>
-              <th>Role</th>
+              <th>Membership Category</th>
+              <th>Email Verification</th>
               <th>Status</th>
+              <th>Registered</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody id="membersTable">
-            <tr><td colspan="7" class="empty">Loading members...</td></tr>
+            <tr><td colspan="9" class="empty">Loading members...</td></tr>
           </tbody>
         </table>
       </div>
