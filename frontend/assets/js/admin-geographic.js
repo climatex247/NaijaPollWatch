@@ -7,7 +7,9 @@
     reports: [],
     states: [],
     pollingUnitLayer: null,
-    pollingUnits: []
+    pollingUnits: [],
+    situationMarkers: [],
+    situationLayerVisible: false
   };
 
   const markerColors = {
@@ -243,6 +245,61 @@
   }
 
 
+  async function toggleSituationGPS() {
+    const button = $("toggleReportGPS");
+    if (state.situationLayerVisible) {
+      state.situationMarkers.forEach(marker => marker.remove());
+      state.situationMarkers = [];
+      state.situationLayerVisible = false;
+      button.textContent = "Show Incident & Observer GPS";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Loading GPS records…";
+    try {
+      const data = await window.NPW_API.get("/api/admin/election-situation/map-points?limit=2000");
+      const points = data.points || [];
+      points.forEach(point => {
+        const lat = Number(point.latitude), lng = Number(point.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+        const color = point.record_type === "incident" ? "#dc2626" : "#7c3aed";
+        const marker = L.circleMarker([lat,lng], {
+          radius: point.severity === "critical" ? 10 : 7,
+          color, fillColor: color, fillOpacity: 0.82, weight: 2
+        });
+        const popup = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = point.title || point.reference || "Election field record";
+        const detail = document.createElement("p");
+        detail.textContent = [
+          point.record_type === "incident" ? "Incident" : "Polling-unit observation",
+          point.reference,
+          point.state_code, point.lga_code, point.ward_code, point.polling_unit_code
+        ].filter(Boolean).join(" · ");
+        const status = document.createElement("p");
+        status.textContent = "Status: " + point.status + " | Severity: " + point.severity;
+        const timestamp = document.createElement("small");
+        timestamp.textContent = "Submitted GPS: " + lat.toFixed(5) + ", " + lng.toFixed(5);
+        popup.append(title,detail,status,timestamp);
+        marker.bindPopup(popup);
+        marker.addTo(state.map);
+        state.situationMarkers.push(marker);
+      });
+      state.situationLayerVisible = true;
+      button.textContent = "Hide Incident & Observer GPS";
+      $("puNotice").textContent = points.length.toLocaleString() + " GPS-backed incident/observation records loaded. Red = incidents; purple = polling-unit observations. These are not official polling-unit coordinates.";
+      if (state.situationMarkers.length) {
+        const bounds = L.featureGroup(state.situationMarkers).getBounds();
+        if (bounds.isValid()) state.map.fitBounds(bounds, {padding:[25,25],maxZoom:12});
+      }
+    } catch (error) {
+      $("puNotice").textContent = error.message || "Could not load GPS report layer.";
+      button.textContent = "Show Incident & Observer GPS";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function loadINECStates() {
     const select = $("puState");
     if (!select) return;
@@ -342,6 +399,7 @@
   $("worldView").addEventListener("click", () => state.map.setView([20, 0], 2));
   $("nigeriaView").addEventListener("click", () => state.map.setView([9.082, 8.6753], 6));
   $("puState").addEventListener("change", loadPollingUnits);
+  $("toggleReportGPS").addEventListener("click", toggleSituationGPS);
   $("clearPU").addEventListener("click", () => {
     if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
     state.pollingUnitLayer = null;
