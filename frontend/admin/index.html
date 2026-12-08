@@ -72,6 +72,7 @@
 <nav class="command-tabs" aria-label="Command centre sections">
   <button data-tab="overview" aria-selected="true">National Overview</button>
   <button data-tab="map" aria-selected="false">World Map</button>
+  <button data-tab="observerReviews" aria-selected="false">Observer Verification</button>
   <button data-tab="deployment" aria-selected="false">Deployment</button>
   <button data-tab="attendance" aria-selected="false">Attendance</button>
   <button data-tab="incidents" aria-selected="false">Incidents</button>
@@ -110,6 +111,13 @@
   </section>
 </section>
 
+<section id="observerReviewsPanel" class="command-hidden">
+  <h2>Observer Verification &amp; Approval</h2>
+  <p class="command-muted">Review members who registered under Election Observer. Approval here is an internal Naija Poll Watch decision, not INEC accreditation.</p>
+  <div class="command-filters"><select id="observerReviewFilter"><option value="">All applications</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="needs_information">Needs information</option><option value="rejected">Rejected</option></select><button class="command-button secondary" id="refreshObserverReviews" type="button">Refresh Applications</button></div>
+  <div id="observerReviewMessage" class="command-message" aria-live="polite"></div>
+  <div id="observerReviewsContent">Open this tab to load applications.</div>
+</section>
 <section id="deploymentPanel" class="command-hidden">
   <section class="command-panel">
     <h2>Observer Management Centre</h2>
