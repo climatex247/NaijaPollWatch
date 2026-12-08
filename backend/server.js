@@ -231,6 +231,14 @@ async function startServer() {
     const createAIAssistantRouter = require('./ai-assistant');
     app.use('/api/ai-assistant', createAIAssistantRouter(pool, authenticate, getUserId));
 
+    // Member-facing community and private messaging APIs.
+    // Both use the same verified Neon JWT authentication as the other member services.
+    const createCommunityRouter = require('./community');
+    app.use('/api/community', createCommunityRouter(pool, authenticate, getUserId));
+
+    const createMessagingRouter = require('./messaging');
+    app.use('/api/messages', createMessagingRouter(pool, authenticate, getUserId));
+
     const registerReferralRoutes = require('./referral-routes');
     registerReferralRoutes(app, {
         pool,
