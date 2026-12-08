@@ -104,7 +104,7 @@ button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:whi
 
 <section class="panel">
 <h2>Report Distribution Map</h2>
-<p>Markers represent submitted reports with available GPS coordinates. A marker does not mean an incident has been independently verified.</p>
+<p>Markers show the actual GPS coordinates attached to submitted incidents and polling-unit observations. Select a marker to see its polling unit and report reference. Records without GPS coordinates remain in the register but cannot be accurately pinned on the map.</p>
 <div id="map"></div>
 <div class="legend">
 <span><i class="dot" style="background:#d97706"></i>Pending</span>
@@ -120,12 +120,12 @@ button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:whi
 <table>
 <thead>
 <tr>
-<th>Reference</th><th>State</th><th>LGA</th><th>Ward</th>
+<th>Reference</th><th>State</th><th>LGA</th><th>Ward</th><th>Polling Unit</th>
 <th>Category</th><th>Status</th><th>Date</th>
 </tr>
 </thead>
 <tbody id="locationRows">
-<tr><td colspan="7">Loading reports...</td></tr>
+<tr><td colspan="8">Loading reports...</td></tr>
 </tbody>
 </table>
 </div>
