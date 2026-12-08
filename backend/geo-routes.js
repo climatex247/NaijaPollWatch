@@ -217,7 +217,7 @@ function registerGeoRoutes(app) {
 
     app.get('/api/geo/polling-units-map', async (req, res) => {
         try {
-            const stateId = String(req.query.stateId || '');
+            const stateId = String(req.query.stateId || '').replace(/^0+(?=\\d)/, '');
             const slug = inecStateFiles[stateId];
             if (!slug) {
                 return res.status(400).json({ success: false, message: 'Select a valid INEC state.' });
