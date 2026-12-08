@@ -59,13 +59,19 @@
       report.ward
     ].filter(Boolean).join(", ");
 
+    const pollingUnit = document.createElement("p");
+    pollingUnit.textContent = `Polling unit: ${report.polling_unit || "Not recorded"}`;
+
     const category = document.createElement("p");
     category.textContent = `Category: ${report.category || "Not specified"}`;
+
+    const recordType = document.createElement("p");
+    recordType.textContent = `Record: ${report.record_type || "Election report"}`;
 
     const reportStatus = document.createElement("p");
     reportStatus.textContent = `Status: ${status}`;
 
-    details.append(title, location, category, reportStatus);
+    details.append(title, location, pollingUnit, category, recordType, reportStatus);
 
     marker.bindPopup(details);
     marker.addTo(state.map);
@@ -79,7 +85,7 @@
     if (!reports.length) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 7;
+      cell.colSpan = 8;
       cell.textContent = "No reports match these filters.";
       row.appendChild(cell);
       body.appendChild(row);
@@ -94,6 +100,7 @@
         report.state,
         report.local_government || report.lga,
         report.ward,
+        report.polling_unit,
         report.category,
         report.status,
         report.created_at
@@ -221,7 +228,13 @@
       populateLGAs(state.reports);
       applyFilters();
 
-      notice("Geographic report data updated.");
+      const gpsCount = state.reports.filter(report => {
+        const lat = Number(report.latitude);
+        const lng = Number(report.longitude);
+        return Number.isFinite(lat) && Number.isFinite(lng) &&
+          lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      }).length;
+      notice(`Loaded ${state.reports.length.toLocaleString()} GPS records; ${gpsCount.toLocaleString()} have valid map coordinates.`);
     } catch (error) {
       notice(error.message || "Unable to load geographic report data.", true);
     }
