@@ -277,6 +277,30 @@
     loadAssignmentFormOptions();
     loadObserverAssignments().catch(error => { $("observerAssignmentsContent").textContent = error.message; });
   }
+  async function loadObserverReviews() {
+    const box=$("observerReviewsContent"), filter=$("observerReviewFilter").value;
+    box.textContent="Loading observer applications…";
+    try {
+      const data=await get("/api/admin/observers/reviews");
+      const rows=(data.observers||[]).filter(row=>!filter||row.review_status===filter);
+      if(!rows.length){box.textContent="No observer applications match this filter.";return;}
+      const wrap=document.createElement("div");wrap.className="command-table-wrap";
+      const t=document.createElement("table"),thead=document.createElement("thead"),trh=document.createElement("tr");
+      ["Name","Membership No.","Email","Phone","State / LGA","Ward / Polling Unit","Email verified","Review status","Decision"].forEach(x=>{const th=document.createElement("th");th.textContent=x;trh.appendChild(th);});
+      thead.appendChild(trh);t.appendChild(thead);const tbody=document.createElement("tbody");
+      rows.forEach(row=>{
+        const tr=document.createElement("tr");
+        [row.full_name,row.membership_id,row.email,row.phone,[row.state,row.lga].filter(Boolean).join(" / "),[row.ward,row.polling_unit].filter(Boolean).join(" / "),row.email_verified?"Verified":"Not verified",row.review_status].forEach(x=>{const td=document.createElement("td");td.textContent=x==null?"—":String(x);tr.appendChild(td);});
+        const td=document.createElement("td"),sel=document.createElement("select");
+        [["approved","Approve"],["needs_information","Request information"],["rejected","Reject"],["pending","Return to pending"]].forEach(([v,l])=>sel.appendChild(new Option(l,v)));sel.value=row.review_status;
+        const notes=document.createElement("textarea");notes.maxLength=3000;notes.placeholder="Review notes / reason (optional)";notes.value=row.review_notes||"";
+        const save=make("button","Save Decision","command-button");save.type="button";
+        save.addEventListener("click",async()=>{try{save.disabled=true;await patch("/api/admin/observers/reviews/"+encodeURIComponent(row.user_id),{status:sel.value,notes:notes.value});$("observerReviewMessage").textContent="Decision saved. This is an internal review only.";await loadObserverReviews();}catch(e){$("observerReviewMessage").textContent=e.message;save.disabled=false;}});
+        td.append(sel,notes,save);tr.appendChild(td);tbody.appendChild(tr);
+      });
+      t.appendChild(tbody);wrap.appendChild(t);box.replaceChildren(wrap);
+    }catch(e){box.textContent=e.message||"Could not load observer applications.";}
+  }
   async function loadDeployment() {
     const data = await get(API.deployment);
     const rows = extractRows(data, ["locations", "deployments", "summary"]);
@@ -897,7 +921,7 @@
     });
 
     [
-      "overview", "map", "deployment", "attendance", "incidents",
+      "overview", "map", "deployment", "observerReviews", "attendance", "incidents",
       "observations", "trends", "reports", "feedback", "rewards"
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
@@ -905,10 +929,12 @@
   }
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => selectTab(button.dataset.tab));
+    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "observerReviews") loadObserverReviews(); });
   });
 
   $("refreshAdmin").addEventListener("click", refresh);
+  $("refreshObserverReviews")?.addEventListener("click", loadObserverReviews);
+  $("observerReviewFilter")?.addEventListener("change", loadObserverReviews);
   $("filterAttendance").addEventListener("click", () => safeLoad("Attendance", () => loadAttendance(0)));
   $("filterIncidents").addEventListener("click", () => safeLoad("Incidents", () => loadIncidents(0)));
   $("loadTrends").addEventListener("click", () => safeLoad("Reporting trends", loadTrends));
