@@ -1,0 +1,182 @@
+const express = require('express');
+const crypto = require('node:crypto');
+
+function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId }) {
+  const member = express.Router();
+  const founder = express.Router();
+
+  member.use(authenticate);
+  founder.use(authenticate, async (req, res, next) => {
+    try {
+      const role = await pool.query(
+        'SELECT role FROM admin_roles WHERE user_id = $1 LIMIT 1',
+        [String(getUserId(req))]
+      );
+      if (!role.rowCount || role.rows[0].role !== 'super_admin') {
+        return res.status(403).json({ success: false, message: 'Founder access required.' });
+      }
+      next();
+    } catch (error) {
+      console.error('Observer founder authorization:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to verify founder access.' });
+    }
+  });
+
+  const ready = pool.query(`
+    CREATE TABLE IF NOT EXISTS public.observer_applications (
+      id BIGSERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL UNIQUE,
+      application_note VARCHAR(2000),
+      status VARCHAR(24) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','under_review','needs_information','approved','rejected','suspended')),
+      observer_id VARCHAR(48) UNIQUE,
+      reviewed_by TEXT,
+      review_note VARCHAR(2000),
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `).then(() => pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_observer_applications_status
+    ON public.observer_applications(status, submitted_at DESC)
+  `));
+
+  member.post('/applications', async (req, res) => {
+    try {
+      await ready;
+      const userId = String(getUserId(req));
+      const note = typeof req.body?.applicationNote === 'string' ? req.body.applicationNote.trim() : '';
+      if (note.length > 2000) return res.status(400).json({ success: false, message: 'Application note is too long.' });
+
+      const profile = await pool.query(
+        'SELECT user_id FROM public.member_profiles WHERE user_id = $1 LIMIT 1',
+        [userId]
+      );
+      if (!profile.rowCount) return res.status(400).json({ success: false, message: 'Complete your membership profile before applying.' });
+
+      const account = await pool.query(
+        'SELECT "emailVerified" FROM neon_auth."user" WHERE id::text = $1 LIMIT 1',
+        [userId]
+      );
+      if (!account.rowCount || account.rows[0].emailVerified !== true) {
+        return res.status(403).json({ success: false, message: 'Verify your email before applying.' });
+      }
+
+      const existing = await pool.query(
+        'SELECT status FROM public.observer_applications WHERE user_id = $1',
+        [userId]
+      );
+      if (existing.rowCount && ['pending','under_review','needs_information','approved'].includes(existing.rows[0].status)) {
+        return res.status(409).json({ success: false, message: 'An observer application already exists.', status: existing.rows[0].status });
+      }
+
+      const result = await pool.query(`
+        INSERT INTO public.observer_applications (user_id, application_note, status, observer_id, reviewed_by, review_note, reviewed_at, submitted_at, updated_at)
+        VALUES ($1,$2,'pending',NULL,NULL,NULL,NULL,NOW(),NOW())
+        ON CONFLICT (user_id) DO UPDATE SET
+          application_note = EXCLUDED.application_note,
+          status = 'pending',
+          observer_id = NULL,
+          reviewed_by = NULL,
+          review_note = NULL,
+          reviewed_at = NULL,
+          submitted_at = NOW(),
+          updated_at = NOW()
+        RETURNING id, status, submitted_at
+      `, [userId, note || null]);
+      res.status(201).json({ success: true, message: 'Observer application submitted for founder review.', application: result.rows[0] });
+    } catch (error) {
+      console.error('Submit observer application:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to submit observer application.' });
+    }
+  });
+
+  member.get('/applications/me', async (req, res) => {
+    try {
+      await ready;
+      const result = await pool.query(
+        'SELECT status, observer_id, application_note, review_note, submitted_at, reviewed_at FROM public.observer_applications WHERE user_id = $1',
+        [String(getUserId(req))]
+      );
+      res.json({ success: true, application: result.rows[0] || null });
+    } catch (error) {
+      console.error('Get observer application:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load observer application.' });
+    }
+  });
+
+  founder.get('/applications', async (req, res) => {
+    try {
+      await ready;
+      const status = ['pending','under_review','needs_information','approved','rejected','suspended'].includes(req.query.status) ? req.query.status : null;
+      const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+      const result = await pool.query(`
+        SELECT a.id, a.user_id, a.application_note, a.status, a.observer_id,
+               a.review_note, a.submitted_at, a.reviewed_at,
+               p.membership_id, p.full_name, p.phone, p.membership_category,
+               p.state, p.lga, p.ward, p.polling_unit,
+               u.email, u."emailVerified" AS email_verified
+        FROM public.observer_applications a
+        JOIN public.member_profiles p ON p.user_id = a.user_id
+        LEFT JOIN neon_auth."user" u ON u.id::text = a.user_id
+        WHERE ($1::text IS NULL OR a.status = $1)
+        ORDER BY CASE WHEN a.status IN ('pending','under_review','needs_information') THEN 0 ELSE 1 END,
+                 a.submitted_at DESC
+        LIMIT $2
+      `, [status, limit]);
+      res.json({ success: true, applications: result.rows });
+    } catch (error) {
+      console.error('List observer applications:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load observer applications.' });
+    }
+  });
+
+  founder.patch('/applications/:id', async (req, res) => {
+    const { status, reviewNote } = req.body || {};
+    const allowed = ['under_review','needs_information','approved','rejected','suspended'];
+    if (!allowed.includes(status)) return res.status(400).json({ success: false, message: 'Invalid review decision.' });
+    if (typeof reviewNote === 'string' && reviewNote.length > 2000) return res.status(400).json({ success: false, message: 'Review note is too long.' });
+    const client = await pool.connect();
+    try {
+      await ready;
+      await client.query('BEGIN');
+      const current = await client.query(
+        'SELECT id, user_id, status, observer_id FROM public.observer_applications WHERE id = $1 FOR UPDATE',
+        [req.params.id]
+      );
+      if (!current.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const appRow = current.rows[0];
+      if (appRow.status === 'approved' && status !== 'suspended') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, message: 'Approved observer status cannot be changed through this action.' });
+      }
+      let observerId = appRow.observer_id;
+      if (status === 'approved' && !observerId) {
+        observerId = 'NPW-OBS-' + new Date().getFullYear() + '-' + crypto.randomBytes(5).toString('hex').toUpperCase();
+      }
+      const updated = await client.query(`
+        UPDATE public.observer_applications
+        SET status = $2, observer_id = $3, reviewed_by = $4,
+            review_note = $5, reviewed_at = NOW(), updated_at = NOW()
+        WHERE id = $1
+        RETURNING id, user_id, status, observer_id, review_note, reviewed_at
+      `, [req.params.id, status, observerId, String(getUserId(req)), typeof reviewNote === 'string' ? reviewNote.trim() || null : null]);
+      await client.query('COMMIT');
+      res.json({ success: true, message: status === 'approved' ? 'Observer approved and identification number issued.' : 'Application review saved.', application: updated.rows[0] });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Review observer application:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to save observer decision.' });
+    } finally {
+      client.release();
+    }
+  });
+
+  app.use('/api/observer', member);
+  app.use('/api/admin/observer-verification', founder);
+}
+
+module.exports = registerObserverVerificationRoutes;
