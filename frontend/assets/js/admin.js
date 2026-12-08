@@ -894,9 +894,119 @@
       { label: "Severity", value: x => x.severity },
       { label: "Status", value: x => x.status },
       { label: "Observed", value: x => date(x.observed_at) }
-    ], rows, "No polling-unit observations found.");
+    ], rows, "No polling-unit observations found.", (observation, actions) => {
+      const reference = observation.observation_reference || observation.reference;
+      const detailButton = make("button", "Review Details & Evidence", "command-button");
+      detailButton.type = "button";
+      detailButton.addEventListener("click", async () => {
+        if (!reference) {
+          message("This observation has no reference number.", true);
+          return;
+        }
+        try {
+          const detail = await get(`${API.observations}/${encodeURIComponent(reference)}`);
+          const item = detail.observation || detail.data || detail;
+          const dialog = document.createElement("dialog");
+          dialog.className = "command-panel";
+          dialog.style.maxWidth = "760px";
+          dialog.style.width = "92%";
+          dialog.style.maxHeight = "85vh";
+          dialog.style.overflowY = "auto";
+          dialog.appendChild(make("h2", "Polling-Unit Observation Review"));
+          [
+            ["Reference", item.observation_reference],
+            ["Observer ID", item.observer_user_id],
+            ["Category", item.observation_type],
+            ["Title", item.title],
+            ["Description", item.description],
+            ["State", item.state_code],
+            ["LGA", item.lga_code],
+            ["Ward", item.ward_code],
+            ["Polling Unit", item.polling_unit_code],
+            ["Observed At", date(item.observed_at)],
+            ["GPS Latitude", item.latitude],
+            ["GPS Longitude", item.longitude],
+            ["Voter Count", item.voter_count],
+            ["Accredited Voters", item.accredited_voter_count],
+            ["Severity", item.severity],
+            ["Current Status", item.status],
+            ["Review Notes", item.review_notes]
+          ].forEach(([label,value]) => {
+            const line = document.createElement("p");
+            line.append(make("strong", label + ": "), document.createTextNode(value == null ? "—" : String(value)));
+            dialog.appendChild(line);
+          });
+          dialog.appendChild(make("h3", "Submitted Evidence"));
+          const evidence = Array.isArray(item.evidence) ? item.evidence : [];
+          if (!evidence.length) {
+            dialog.appendChild(make("p", "No evidence attached to this observation."));
+          } else {
+            const list = document.createElement("ul");
+            evidence.forEach(entry => {
+              const li = document.createElement("li");
+              const rawUrl = typeof entry === "string" ? entry : entry && (entry.url || entry.path);
+              const label = typeof entry === "object" && entry ? (entry.name || entry.filename || rawUrl || "Evidence item") : (rawUrl || "Evidence item");
+              if (typeof rawUrl === "string" && /^https:\/\//i.test(rawUrl)) {
+                try {
+                  const url = new URL(rawUrl);
+                  if (url.protocol === "https:") {
+                    const link = document.createElement("a");
+                    link.href = url.href;
+                    link.target = "_blank";
+                    link.rel = "noopener noreferrer";
+                    link.textContent = String(label);
+                    li.appendChild(link);
+                  } else {
+                    li.textContent = String(label);
+                  }
+                } catch (_) {
+                  li.textContent = String(label);
+                }
+              } else {
+                li.textContent = String(label);
+              }
+              list.appendChild(li);
+            });
+            dialog.appendChild(list);
+          }
+          const close = make("button", "Close", "command-button");
+          close.type = "button";
+          close.addEventListener("click", () => dialog.close());
+          dialog.appendChild(close);
+          document.body.appendChild(dialog);
+          dialog.addEventListener("close", () => dialog.remove(), { once: true });
+          if (typeof dialog.showModal === "function") dialog.showModal();
+          else { alert(item.description || "Observation details loaded."); dialog.remove(); }
+        } catch (error) {
+          message(error.message || "Unable to load observation evidence.", true);
+        }
+      });
+      actions.appendChild(detailButton);
 
-    pagination("observationPagination", offset, 1000, rows.length, loadObservations);
+      const reviewButton = make("button", "Update Review", "command-button");
+      reviewButton.type = "button";
+      reviewButton.addEventListener("click", async () => {
+        if (!reference) return message("This observation has no reference number.", true);
+        const statuses = ["submitted", "under_review", "verified", "rejected"];
+        const next = window.prompt("Choose status: " + statuses.join(", "), observation.status || "submitted");
+        if (next === null) return;
+        const status = next.trim().toLowerCase();
+        if (!statuses.includes(status)) return message("Invalid observation status.", true);
+        const notes = window.prompt("Enter review notes (required for rejection):", "");
+        if (notes === null) return;
+        if (status === "rejected" && !notes.trim()) return message("Add a reason before rejecting this observation.", true);
+        try {
+          await patch(`${API.observations}/${encodeURIComponent(reference)}/status`, { status, message: notes.trim() });
+          message("Observation review saved.");
+          await loadObservations(state.observationOffset);
+        } catch (error) {
+          message(error.message || "Could not update observation review.", true);
+        }
+      });
+      actions.appendChild(reviewButton);
+    });
+
+    pagination("observationPagination", offset, 1000, rows.length, loadObservations, data.pagination?.total ?? data.total);
   }
 
   async function loadTrends() {
