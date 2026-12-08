@@ -105,6 +105,26 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     }
   });
 
+  founder.get('/approved-members', async (req, res) => {
+    try {
+      await ready;
+      const result = await pool.query(`
+        SELECT a.user_id, a.observer_id, a.reviewed_at,
+               p.membership_id, p.full_name, p.phone,
+               p.state, p.lga, p.ward, p.polling_unit
+        FROM public.observer_applications a
+        JOIN public.member_profiles p ON p.user_id = a.user_id
+        WHERE a.status = 'approved' AND a.observer_id IS NOT NULL
+        ORDER BY p.full_name ASC
+        LIMIT 1000
+      `);
+      res.json({ success: true, observers: result.rows });
+    } catch (error) {
+      console.error('List approved observers:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load approved observers.' });
+    }
+  });
+
   founder.get('/applications', async (req, res) => {
     try {
       await ready;
