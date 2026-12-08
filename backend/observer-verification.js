@@ -141,7 +141,7 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
         pool.query(`
           SELECT
             COUNT(*)::int AS total_reports,
-            COUNT(*) FILTER (WHERE status IN ('pending','submitted','under_review'))::int AS pending_reports
+            COUNT(*) FILTER (WHERE status IN ('submitted','under_review'))::int AS pending_reports
           FROM public.election_reports
         `)
       ]);
