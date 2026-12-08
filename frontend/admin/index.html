@@ -71,6 +71,7 @@
 
 <nav class="command-tabs" aria-label="Command centre sections">
   <button data-tab="overview" aria-selected="true">National Overview</button>
+  <button data-tab="commandCentre" aria-selected="false">National Command Centre</button>
   <button data-tab="map" aria-selected="false">World Map</button>
   <button data-tab="observerReviews" aria-selected="false">Observer Verification</button>
   <button data-tab="deployment" aria-selected="false">Deployment</button>
@@ -108,6 +109,34 @@
   <section class="command-panel">
     <h2>National Deployment Summary</h2>
     <div id="overviewDeployment">Loading deployment information...</div>
+  </section>
+</section>
+
+<section id="commandCentrePanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>National Election Monitoring Command Centre</h2>
+    <p class="command-muted">Founder-only national overview of observer approvals, field deployments, attendance and submitted election reports. Figures reflect records currently stored in Naija Poll Watch.</p>
+    <div class="command-filters">
+      <button class="command-button" id="refreshCommandCentre" type="button">Refresh Command Centre</button>
+      <span id="commandCentreUpdated" class="command-muted" aria-live="polite">Not yet refreshed</span>
+    </div>
+    <div id="commandCentreMessage" class="command-message" aria-live="polite"></div>
+    <div id="commandCentreCards" class="command-grid">
+      <article class="command-card"><span>Observer applications</span><strong>—</strong></article>
+      <article class="command-card"><span>Approved observers</span><strong>—</strong></article>
+      <article class="command-card"><span>States with deployments</span><strong>—</strong></article>
+      <article class="command-card"><span>LGAs with deployments</span><strong>—</strong></article>
+      <article class="command-card"><span>Observer assignments</span><strong>—</strong></article>
+      <article class="command-card"><span>Active field work</span><strong>—</strong></article>
+      <article class="command-card"><span>Completed assignments</span><strong>—</strong></article>
+      <article class="command-card"><span>Attendance records</span><strong>—</strong></article>
+      <article class="command-card"><span>Reports received</span><strong>—</strong></article>
+      <article class="command-card"><span>Reports awaiting review</span><strong>—</strong></article>
+    </div>
+    <h3>Observer application status</h3><div id="commandCentreApplications"></div>
+    <h3>Deployment coverage by state and LGA</h3><div id="commandCentreCoverage"></div>
+    <h3>National reporting status</h3><div id="commandCentreReports"></div>
+    <p class="command-muted">Coverage counts represent recorded observer assignments, not the total number of official polling units. A check-in is a field attendance record, not proof of election accreditation or independent verification of a report.</p>
   </section>
 </section>
 
