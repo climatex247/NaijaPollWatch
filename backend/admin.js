@@ -72,6 +72,65 @@ function createAdminRouter(pool, authenticate, getUserId) {
     next();
   }
 
+  async function ensureObserverReviewTable() {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.observer_reviews (
+        user_id TEXT PRIMARY KEY,
+        review_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+        review_notes TEXT,
+        reviewed_by TEXT,
+        reviewed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT observer_review_status_check CHECK (review_status IN ('pending','approved','rejected','needs_information'))
+      )
+    `);
+  }
+
+  router.get('/observers/reviews', requireFounder, async (req, res) => {
+    try {
+      await ensureObserverReviewTable();
+      const result = await pool.query(`
+        SELECT mp.user_id, mp.membership_id, mp.full_name, mp.phone, mp.membership_category,
+               mp.state, mp.lga, mp.ward, mp.polling_unit, mp.created_at AS registered_at,
+               COALESCE(u.email, '') AS email, COALESCE(u.\"emailVerified\", FALSE) AS email_verified,
+               COALESCE(r.review_status, 'pending') AS review_status, r.review_notes, r.reviewed_at
+        FROM public.member_profiles mp
+        LEFT JOIN neon_auth.\"user\" u ON u.id::text = mp.user_id
+        LEFT JOIN public.observer_reviews r ON r.user_id = mp.user_id
+        WHERE mp.membership_category = 'Election Observer'
+        ORDER BY mp.created_at DESC LIMIT 500
+      `);
+      res.json({ success: true, observers: result.rows });
+    } catch (error) {
+      console.error('Founder observer review queue:', error.message);
+      res.status(500).json({ success: false, message: 'Could not load observer applications.' });
+    }
+  });
+
+  router.patch('/observers/reviews/:userId', requireFounder, async (req, res) => {
+    const status = String(req.body?.status || '');
+    const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 3000) : null;
+    if (!['approved','rejected','needs_information','pending'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid review decision.' });
+    }
+    try {
+      await ensureObserverReviewTable();
+      const member = await pool.query(`SELECT user_id FROM public.member_profiles WHERE user_id = $1 AND membership_category = 'Election Observer'`, [req.params.userId]);
+      if (!member.rowCount) return res.status(404).json({ success: false, message: 'Observer application not found.' });
+      const result = await pool.query(`
+        INSERT INTO public.observer_reviews (user_id, review_status, review_notes, reviewed_by, reviewed_at, updated_at)
+        VALUES ($1,$2,$3,$4,NOW(),NOW())
+        ON CONFLICT (user_id) DO UPDATE SET review_status=EXCLUDED.review_status, review_notes=EXCLUDED.review_notes, reviewed_by=EXCLUDED.reviewed_by, reviewed_at=NOW(), updated_at=NOW()
+        RETURNING user_id, review_status, review_notes, reviewed_at
+      `, [req.params.userId, status, notes, String(getUserId(req))]);
+      await pool.query(`INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, details) VALUES ($1,'review_observer_application','observer_application',$2,$3)`, [getUserId(req), req.params.userId, JSON.stringify({status})]);
+      res.json({ success: true, review: result.rows[0] });
+    } catch (error) {
+      console.error('Founder observer review decision:', error.message);
+      res.status(500).json({ success: false, message: 'Could not save observer review decision.' });
+    }
+  });
   router.get('/members/stats', requireFounder, async (req, res) => {
     try {
       const result = await pool.query(
