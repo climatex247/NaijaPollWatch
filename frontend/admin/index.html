@@ -72,6 +72,7 @@
 <nav class="command-tabs" aria-label="Command centre sections">
   <button data-tab="overview" aria-selected="true">National Overview</button>
   <button data-tab="commandCentre" aria-selected="false">National Command Centre</button>
+  <button data-tab="situationRoom" aria-selected="false">Live Situation Room</button>
   <button data-tab="map" aria-selected="false">World Map</button>
   <button data-tab="observerReviews" aria-selected="false">Observer Verification</button>
   <button data-tab="deployment" aria-selected="false">Deployment</button>
@@ -137,6 +138,27 @@
     <h3>Deployment coverage by state and LGA</h3><div id="commandCentreCoverage"></div>
     <h3>National reporting status</h3><div id="commandCentreReports"></div>
     <p class="command-muted">Coverage counts represent recorded observer assignments, not the total number of official polling units. A check-in is a field attendance record, not proof of election accreditation or independent verification of a report.</p>
+  </section>
+</section>
+
+<section id="situationRoomPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>National Live Election Situation Room</h2>
+    <p class="command-muted">Live operational view of submitted incidents, polling-unit observations and GPS-backed field reports across Nigeria. Unreviewed reports are not presented as verified facts.</p>
+    <div class="command-filters">
+      <button class="command-button" id="refreshSituationRoom" type="button">Refresh Situation Room</button>
+      <span id="situationRoomUpdated" class="command-muted" aria-live="polite">Not yet refreshed</span>
+    </div>
+    <div id="situationRoomMessage" class="command-message" aria-live="polite"></div>
+    <div id="situationRoomCards" class="command-grid"></div>
+    <h3>High-priority incident alerts</h3>
+    <div id="situationRoomAlerts">Loading active alerts…</div>
+    <h3>Reporting coverage by state</h3>
+    <div id="situationRoomStates">Loading state activity…</div>
+    <h3>GPS-backed field records</h3>
+    <p class="command-muted">Only records with valid latitude and longitude are included. This is a report-location layer, not the official polling-unit register.</p>
+    <div id="situationRoomGps">Loading GPS records…</div>
+    <p><a href="/admin/geographic/">Open World Map and official polling-unit locator</a></p>
   </section>
 </section>
 
