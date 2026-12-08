@@ -147,13 +147,19 @@ function registerObserverAssignmentRoutes(app, {
             );
 
             const result = await pool.query(`
-                SELECT *
-                FROM observer_assignments
-                WHERE ($1::text IS NULL OR status = $1)
-                  AND ($2::text IS NULL OR state_code = $2)
-                  AND ($3::text IS NULL OR lga_code = $3)
-                  AND ($4::text IS NULL OR observer_user_id = $4)
-                ORDER BY created_at DESC
+                SELECT o.*,
+                       p.full_name AS observer_full_name,
+                       p.membership_id AS observer_membership_id,
+                       a.observer_id
+                FROM observer_assignments o
+                LEFT JOIN public.member_profiles p ON p.user_id = o.observer_user_id
+                LEFT JOIN public.observer_applications a
+                  ON a.user_id = o.observer_user_id AND a.status = 'approved'
+                WHERE ($1::text IS NULL OR o.status = $1)
+                  AND ($2::text IS NULL OR o.state_code = $2)
+                  AND ($3::text IS NULL OR o.lga_code = $3)
+                  AND ($4::text IS NULL OR o.observer_user_id = $4)
+                ORDER BY o.created_at DESC
                 LIMIT $5 OFFSET $6
             `, [
                 status || null,
