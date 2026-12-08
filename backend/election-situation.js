@@ -634,6 +634,95 @@ function registerElectionSituationRoutes(app, {
         }
     });
 
+    // GPS MAP FEED — only records with valid submitted coordinates are pinned.
+    // This feed keeps incident and observer GPS reports distinct from official PU coordinates.
+    router.get('/map-points', async (req, res) => {
+        try {
+            const requestedStatus = typeof req.query.status === 'string'
+                ? req.query.status.trim()
+                : '';
+            const allowedStatuses = ['submitted', 'under_review', 'verified', 'rejected', 'resolved'];
+            if (requestedStatus && !allowedStatuses.includes(requestedStatus)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Invalid map status filter.'
+                });
+            }
+
+            const limit = Math.min(
+                Math.max(parseInt(req.query.limit, 10) || 1500, 1),
+                2000
+            );
+
+            const result = await pool.query(`
+                SELECT *
+                FROM (
+                    SELECT
+                        'incident'::text AS record_type,
+                        incident_reference AS reference,
+                        incident_type AS category,
+                        title,
+                        state_code,
+                        lga_code,
+                        ward_code,
+                        polling_unit_code,
+                        latitude::double precision AS latitude,
+                        longitude::double precision AS longitude,
+                        severity,
+                        status,
+                        occurred_at AS recorded_at,
+                        created_at
+                    FROM election_incidents
+                    WHERE latitude IS NOT NULL
+                      AND longitude IS NOT NULL
+                      AND latitude BETWEEN -90 AND 90
+                      AND longitude BETWEEN -180 AND 180
+                      AND ($1::text IS NULL OR status = $1)
+
+                    UNION ALL
+
+                    SELECT
+                        'observation'::text AS record_type,
+                        observation_reference AS reference,
+                        observation_type AS category,
+                        title,
+                        state_code,
+                        lga_code,
+                        ward_code,
+                        polling_unit_code,
+                        latitude::double precision AS latitude,
+                        longitude::double precision AS longitude,
+                        severity,
+                        status,
+                        observed_at AS recorded_at,
+                        created_at
+                    FROM polling_unit_observations
+                    WHERE latitude IS NOT NULL
+                      AND longitude IS NOT NULL
+                      AND latitude BETWEEN -90 AND 90
+                      AND longitude BETWEEN -180 AND 180
+                      AND ($1::text IS NULL OR status = $1)
+                ) gps_records
+                ORDER BY created_at DESC
+                LIMIT $2
+            `, [requestedStatus || null, limit]);
+
+            return res.json({
+                success: true,
+                generatedAt: new Date().toISOString(),
+                count: result.rowCount,
+                limit,
+                points: result.rows
+            });
+        } catch (error) {
+            console.error('National GPS map feed:', error);
+            return res.status(500).json({
+                success: false,
+                message: 'Unable to load GPS-backed election records.'
+            });
+        }
+    });
+
     // DAILY REPORTING TRENDS
     router.get('/trends', async (req, res) => {
         try {
