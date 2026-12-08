@@ -314,6 +314,58 @@
     }
   }
 
+  async function loadMembers(page = 1) {
+    state.memberPage = Math.max(1, Number(page) || 1);
+    const messageBox = $("memberDirectoryMessage");
+    messageBox.textContent = "Loading registered member records…";
+    const query = new URLSearchParams({
+      page: String(state.memberPage),
+      limit: "25"
+    });
+    const search = $("memberSearch").value.trim();
+    const category = $("memberCategory").value;
+    const memberState = $("memberState").value.trim();
+    if (search) query.set("search", search);
+    if (category) query.set("category", category);
+    if (memberState) query.set("state", memberState);
+    try {
+      const [directory, statsData] = await Promise.all([
+        get(`${API.members}?${query}`),
+        get("/api/admin/members/stats")
+      ]);
+      const rows = directory.members || [];
+      const paginationData = directory.pagination || {};
+      const stats = statsData.stats || {};
+      const statsBox = $("memberDirectoryStats");
+      statsBox.replaceChildren();
+      [["Total members",stats.total],["Email verified",stats.active],["Awaiting email verification",stats.pending]].forEach(([label,value]) => {
+        const card = document.createElement("article");
+        card.className = "command-card";
+        card.append(make("span",label),make("strong",number(value)));
+        statsBox.appendChild(card);
+      });
+      table("memberDirectoryContent",[
+        {label:"Membership ID",value:x=>x.membership_id},
+        {label:"Full name",value:x=>x.full_name},
+        {label:"Email",value:x=>x.email},
+        {label:"Phone",value:x=>x.phone},
+        {label:"Category",value:x=>x.membership_category},
+        {label:"State / LGA / Ward",value:x=>[x.state,x.lga,x.ward].filter(Boolean).join(" / ")},
+        {label:"Polling unit",value:x=>x.polling_unit},
+        {label:"Email verification",value:x=>x.email_verified ? "Verified" : "Pending"},
+        {label:"Registered",value:x=>date(x.registered_at)}
+      ],rows,"No registered members match these filters.");
+      const totalPages = Number(paginationData.pages || 0);
+      $("membersPageLabel").textContent = `Page ${state.memberPage} of ${Math.max(1,totalPages)} · ${number(paginationData.total)} members`;
+      $("membersPrevious").disabled = state.memberPage <= 1;
+      $("membersNext").disabled = !totalPages || state.memberPage >= totalPages;
+      messageBox.textContent = "Registered member records loaded.";
+    } catch (error) {
+      messageBox.textContent = error.message || "Could not load member records.";
+      messageBox.classList.add("command-error");
+    }
+  }
+
   async function loadDashboard() {
     const data = await get(API.dashboard);
     const stats = data.dashboard || data.stats || data;
@@ -1249,7 +1301,7 @@
     });
 
     [
-      "overview", "commandCentre", "situationRoom", "map", "deployment", "observerReviews", "attendance", "incidents",
+      "overview", "commandCentre", "situationRoom", "map", "members", "deployment", "observerReviews", "attendance", "incidents",
       "observations", "trends", "reports", "feedback", "rewards"
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
@@ -1257,10 +1309,16 @@
   }
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); if (button.dataset.tab === "situationRoom") loadSituationRoom(); });
+    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "members") loadMembers(1); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); if (button.dataset.tab === "situationRoom") loadSituationRoom(); });
   });
 
   $("refreshAdmin").addEventListener("click", refresh);
+  $("refreshMembers")?.addEventListener("click", () => loadMembers(state.memberPage || 1));
+  $("searchMembers")?.addEventListener("click", () => loadMembers(1));
+  $("membersPrevious")?.addEventListener("click", () => loadMembers((state.memberPage || 1) - 1));
+  $("membersNext")?.addEventListener("click", () => loadMembers((state.memberPage || 1) + 1));
+  $("memberSearch")?.addEventListener("keydown", event => { if (event.key === "Enter") loadMembers(1); });
+  $("memberCategory")?.addEventListener("change", () => loadMembers(1));
   $("refreshObserverReviews")?.addEventListener("click", loadObserverReviews);
   $("refreshCommandCentre")?.addEventListener("click", loadCommandCentre);
   $("refreshSituationRoom")?.addEventListener("click", loadSituationRoom);
