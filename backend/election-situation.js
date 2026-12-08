@@ -641,7 +641,7 @@ function registerElectionSituationRoutes(app, {
             const requestedStatus = typeof req.query.status === 'string'
                 ? req.query.status.trim()
                 : '';
-            const allowedStatuses = ['submitted', 'under_review', 'verified', 'rejected', 'resolved'];
+            const allowedStatuses = ['submitted', 'under_review', 'verified', 'rejected', 'resolved', 'present', 'late', 'absent', 'checked_out'];
             if (requestedStatus && !allowedStatuses.includes(requestedStatus)) {
                 return res.status(400).json({
                     success: false,
@@ -702,6 +702,38 @@ function registerElectionSituationRoutes(app, {
                       AND latitude BETWEEN -90 AND 90
                       AND longitude BETWEEN -180 AND 180
                       AND ($1::text IS NULL OR status = $1)
+
+                    UNION ALL
+
+                    SELECT
+                        'observer_attendance'::text AS record_type,
+                        'NPW-ATT-' || attendance.id::text || '-' || gps.position AS reference,
+                        gps.event_type::text AS category,
+                        assignment.assignment_title AS title,
+                        assignment.state_code,
+                        assignment.lga_code,
+                        assignment.ward_code,
+                        assignment.polling_unit_code,
+                        gps.latitude::double precision AS latitude,
+                        gps.longitude::double precision AS longitude,
+                        'low'::text AS severity,
+                        attendance.attendance_status::text AS status,
+                        gps.event_at AS recorded_at,
+                        attendance.created_at
+                    FROM observer_attendance attendance
+                    JOIN observer_assignments assignment
+                      ON assignment.id = attendance.assignment_id
+                    CROSS JOIN LATERAL (
+                        VALUES
+                            ('check_in', attendance.check_in_latitude, attendance.check_in_longitude, attendance.check_in_at, 1),
+                            ('check_out', attendance.check_out_latitude, attendance.check_out_longitude, attendance.check_out_at, 2)
+                    ) AS gps(event_type, latitude, longitude, event_at, position)
+                    WHERE gps.latitude IS NOT NULL
+                      AND gps.longitude IS NOT NULL
+                      AND gps.latitude BETWEEN -90 AND 90
+                      AND gps.longitude BETWEEN -180 AND 180
+                      AND gps.event_at IS NOT NULL
+                      AND ($1::text IS NULL OR attendance.attendance_status = $1)
                 ) gps_records
                 ORDER BY created_at DESC
                 LIMIT $2
