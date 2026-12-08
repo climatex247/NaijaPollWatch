@@ -156,9 +156,54 @@ function createAdminRouter(pool, authenticate, getUserId) {
       const offset = (page - 1) * limit;
       const conditions = [];
       const values = [];
-      const add = (sql, value) => {
+      const add = (column, value) => {
         values.push(value);
-        conditions.push(sql.replace('?', '
+        conditions.push(column + ' ILIKE $' + values.length);
+      };
+
+      const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : '';
+      if (search) {
+        values.push('%' + search + '%');
+        const p = '$' + values.length;
+        conditions.push('(mp.full_name ILIKE ' + p + ' OR mp.membership_id ILIKE ' + p + ' OR mp.phone ILIKE ' + p + ' OR u.email ILIKE ' + p + ')');
+      }
+      const category = typeof req.query.category === 'string' ? req.query.category.trim().slice(0, 80) : '';
+      if (category) add('mp.membership_category', category);
+      const state = typeof req.query.state === 'string' ? req.query.state.trim().slice(0, 80) : '';
+      if (state) add('mp.state', state);
+
+      const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+      const countResult = await pool.query(
+        'SELECT COUNT(*)::int AS total FROM public.member_profiles mp LEFT JOIN neon_auth."user" u ON u.id::text = mp.user_id ' + where,
+        values
+      );
+      const pageValues = [...values, limit, offset];
+      const result = await pool.query(
+        `SELECT mp.user_id, mp.membership_id, mp.full_name, mp.phone,
+                mp.membership_category, mp.state, mp.lga, mp.ward,
+                mp.polling_unit, mp.created_at AS registered_at,
+                COALESCE(u.email, '') AS email,
+                COALESCE(u."emailVerified", FALSE) AS email_verified
+         FROM public.member_profiles mp
+         LEFT JOIN neon_auth."user" u ON u.id::text = mp.user_id
+         ${where}
+         ORDER BY mp.created_at DESC
+         LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+        pageValues
+      );
+      const total = Number(countResult.rows[0]?.total || 0);
+      res.json({
+        success: true,
+        members: result.rows,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+      });
+    } catch (error) {
+      console.error('Founder registered member directory:', error.message);
+      res.status(500).json({ success: false, message: 'Could not load registered members.' });
+    }
+  });
+
+  router.get('/dashboard', async (req, res) => {
     try {
       const queries = await Promise.all([
         pool.query('SELECT COUNT(*)::int AS total FROM referrals'),
@@ -169,7 +214,6 @@ function createAdminRouter(pool, authenticate, getUserId) {
         pool.query("SELECT COUNT(*)::int AS total FROM reward_redemptions WHERE status = 'pending'"),
         pool.query("SELECT COUNT(*)::int AS total FROM content_moderation WHERE status = 'pending'")
       ]);
-
       res.json({
         dashboard: {
           referrals: queries[0].rows[0].total,
