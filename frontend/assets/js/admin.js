@@ -231,11 +231,12 @@
     const messageBox = $("situationRoomMessage");
     messageBox.textContent = "Loading national situation data…";
     try {
-      const [summary, critical, states, gps] = await Promise.all([
+      const [summary, critical, states, gps, geography] = await Promise.all([
         get("/api/admin/election-situation/summary"),
         get("/api/admin/election-situation/critical?limit=100"),
         get("/api/admin/election-situation/states"),
-        get("/api/admin/election-situation/map-points?limit=500")
+        get("/api/admin/election-situation/map-points?limit=500"),
+        get("/api/geo/states")
       ]);
       const i = summary.incidents || {};
       const o = summary.observations || {};
@@ -247,7 +248,7 @@
         ["Critical incidents", i.critical],
         ["High-priority incidents", i.high],
         ["GPS records", gps.count],
-        ["States reporting", states.count]
+        ["States & FCT covered", allStates.length],["States with reports", (states.states || []).length]
       ];
       const grid = $("situationRoomCards");
       grid.replaceChildren();
@@ -273,24 +274,30 @@
         {label:"Status",value:x=>x.status},
         {label:"Received",value:x=>x.created}
       ], alertRows, "No active high-priority or critical incident alerts.");
-      const stateRows = (states.states || []).map(row => ({
-        state: row.state_code,
-        reports: row.total_reports,
-        incidents: row.incidents,
-        observations: row.observations,
-        serious: row.serious_reports,
-        awaiting: row.awaiting_review,
-        verified: row.verified
-      }));
+      const activityByCode = new Map((states.states || []).map(row => [String(row.state_code).toUpperCase(), row]));
+      const allStates = (geography.states || []).map(state => {
+        const activity = activityByCode.get(String(state.code).toUpperCase()) || {};
+        return {
+          state: state.name || state.code,
+          code: state.code,
+          reports: Number(activity.total_reports || 0),
+          incidents: Number(activity.incidents || 0),
+          observations: Number(activity.observations || 0),
+          serious: Number(activity.serious_reports || 0),
+          awaiting: Number(activity.awaiting_review || 0),
+          verified: Number(activity.verified || 0)
+        };
+      }).sort((a,b) => a.state.localeCompare(b.state));
+      const stateRows = allStates;
       table("situationRoomStates", [
-        {label:"State code",value:x=>x.state},
+        {label:"State / FCT",value:x=>x.state},
         {label:"Total reports",value:x=>number(x.reports)},
         {label:"Incidents",value:x=>number(x.incidents)},
         {label:"Observations",value:x=>number(x.observations)},
         {label:"High / critical",value:x=>number(x.serious)},
         {label:"Awaiting review",value:x=>number(x.awaiting)},
         {label:"Verified",value:x=>number(x.verified)}
-      ], stateRows, "No state-coded incident or observation records have been received yet.");
+      ], stateRows, "No state-coded incident or observation records have been received yet. States with zero reports remain listed.");
       const gpsRows = (gps.points || []).slice(0,100).map(row => ({
         reference: row.reference,
         type: row.record_type,
