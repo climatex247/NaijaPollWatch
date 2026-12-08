@@ -228,6 +228,9 @@ async function startServer() {
     const authContext = await registerMemberProfileRoutes(app, () => pool);
     const { authenticate, getUserId } = authContext;
 
+    const registerObserverVerificationRoutes = require('./observer-verification');
+    registerObserverVerificationRoutes(app, { pool, authenticate, getUserId });
+
     const createAIAssistantRouter = require('./ai-assistant');
     app.use('/api/ai-assistant', createAIAssistantRouter(pool, authenticate, getUserId));
 
