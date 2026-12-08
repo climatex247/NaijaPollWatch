@@ -59,6 +59,23 @@ function registerObserverAssignmentRoutes(app, {
                 });
             }
 
+            const verifiedObserver = await pool.query(`
+                SELECT a.observer_id
+                FROM public.observer_applications a
+                JOIN public.member_profiles p ON p.user_id = a.user_id
+                WHERE a.user_id = $1
+                  AND a.status = 'approved'
+                  AND a.observer_id IS NOT NULL
+                LIMIT 1
+            `, [String(observerUserId)]);
+
+            if (!verifiedObserver.rowCount) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Only members approved in Founder Observer Verification can receive observer assignments.'
+                });
+            }
+
             const reference =
                 'NPW-OBS-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 
