@@ -5,7 +5,9 @@
     map: null,
     markers: [],
     reports: [],
-    states: []
+    states: [],
+    pollingUnitLayer: null,
+    pollingUnits: []
   };
 
   const markerColors = {
@@ -240,13 +242,75 @@
     }
   }
 
+
+  async function loadINECStates() {
+    const select = $("puState");
+    if (!select) return;
+    try {
+      const result = await fetch("/api/geo/states", { cache: "no-store" }).then(r => r.json());
+      (result.states || []).forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.code;
+        option.textContent = item.name;
+        select.appendChild(option);
+      });
+    } catch (error) {
+      $("puNotice").textContent = "Could not load the INEC state list.";
+    }
+  }
+
+  async function loadPollingUnits() {
+    const stateId = $("puState").value;
+    if (!stateId) return;
+    const info = $("puNotice");
+    info.textContent = "Loading INEC polling-unit register and available locator coordinates...";
+    try {
+      const response = await fetch("/api/geo/polling-units-map?stateId=" + encodeURIComponent(stateId), { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Unable to load polling units.");
+      state.pollingUnits = data.pollingUnits || [];
+      if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
+      state.pollingUnitLayer = L.markerClusterGroup
+        ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 55 })
+        : L.layerGroup();
+
+      const bounds = [];
+      state.pollingUnits.forEach(unit => {
+        if (unit.latitude == null || unit.longitude == null) return;
+        const marker = L.circleMarker([unit.latitude, unit.longitude], {
+          radius: 5, color: "#1d4ed8", fillColor: "#3b82f6", fillOpacity: 0.8, weight: 1
+        });
+        const popup = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = unit.name || "Polling Unit";
+        const details = document.createElement("p");
+        details.textContent = [data.state, unit.lga, unit.ward, "PU code: " + (unit.code || unit.id)].filter(Boolean).join(" · ");
+        const source = document.createElement("small");
+        source.textContent = "Coordinate source: " + unit.coordinateSource;
+        popup.append(title, details, source);
+        marker.bindPopup(popup);
+        marker.addTo(state.pollingUnitLayer);
+        bounds.push([unit.latitude, unit.longitude]);
+      });
+      state.pollingUnitLayer.addTo(state.map);
+      if (bounds.length) state.map.fitBounds(bounds, { padding: [25, 25], maxZoom: 13 });
+      else state.map.setView([9.082, 8.6753], 6);
+      info.textContent = data.state + ": " + Number(data.total).toLocaleString()
+        + " polling units in the register; " + Number(data.mapped).toLocaleString()
+        + " have INEC locator coordinates; " + Number(data.unmapped).toLocaleString()
+        + " have no published coordinates. Only coordinate-backed units are pinned.";
+    } catch (error) {
+      info.textContent = error.message || "Unable to load INEC polling units.";
+    }
+  }
+
   function initializeMap() {
     if (!window.L) {
       notice("The map service could not be loaded.", true);
       return;
     }
 
-    state.map = L.map("map").setView([9.082, 8.6753], 6);
+    state.map = L.map("map").setView([20, 0], 2);
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
@@ -271,6 +335,16 @@
   });
 
   $("refreshMap").addEventListener("click", loadReports);
+  $("worldView").addEventListener("click", () => state.map.setView([20, 0], 2));
+  $("nigeriaView").addEventListener("click", () => state.map.setView([9.082, 8.6753], 6));
+  $("puState").addEventListener("change", loadPollingUnits);
+  $("clearPU").addEventListener("click", () => {
+    if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
+    state.pollingUnitLayer = null;
+    state.pollingUnits = [];
+    $("puState").value = "";
+    $("puNotice").textContent = "Polling-unit layer cleared.";
+  });
 
   if (!window.NPW_API) {
     notice("The Naija Poll Watch API client is unavailable.", true);
@@ -278,5 +352,6 @@
   }
 
   initializeMap();
+  loadINECStates();
   loadReports();
 })();
