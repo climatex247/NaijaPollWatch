@@ -57,7 +57,7 @@
     if (!members.length) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 7;
+      cell.colSpan = 9;
       cell.className = "empty";
       cell.textContent = "No members found.";
       row.appendChild(cell);
@@ -83,7 +83,9 @@
 
       addCell(row, location || "—");
       addCell(row, value(member, "role", "member_role"));
+      addCell(row, member.email_verified ? "Verified" : "Not verified");
       addCell(row, statusBadge(member.status));
+      addCell(row, member.created_at ? new Date(member.created_at).toLocaleDateString() : "—");
 
       const actions = document.createElement("div");
 
@@ -92,12 +94,7 @@
       view.textContent = "View";
       view.addEventListener("click", () => showDetails(member));
 
-      const change = document.createElement("button");
-      change.className = "small-button secondary";
-      change.textContent = "Change Status";
-      change.addEventListener("click", () => changeStatus(member));
-
-      actions.append(view, change);
+      actions.append(view);
       addCell(row, actions);
 
       body.appendChild(row);
@@ -192,8 +189,7 @@
     $("statTotal").textContent = stats.total ?? stats.total_members ?? 0;
     $("statActive").textContent = stats.active ?? stats.active_members ?? 0;
     $("statPending").textContent = stats.pending ?? stats.pending_members ?? 0;
-    $("statSuspended").textContent =
-      stats.suspended ?? stats.suspended_members ?? 0;
+    $("statVerified").textContent = stats.active ?? 0;
   }
 
   async function loadMembers() {
@@ -201,7 +197,7 @@
     state.busy = true;
 
     $("membersTable").innerHTML =
-      '<tr><td colspan="7" class="empty">Loading members...</td></tr>';
+      '<tr><td colspan="9" class="empty">Loading members...</td></tr>';
 
     const params = new URLSearchParams({
       page: String(state.page),
@@ -237,7 +233,7 @@
       $("nextPage").disabled = state.page >= state.totalPages;
     } catch (error) {
       $("membersTable").innerHTML =
-        '<tr><td colspan="7" class="empty">Unable to load members.</td></tr>';
+        '<tr><td colspan="9" class="empty">Unable to load members.</td></tr>';
       notify(error.message || "Member list could not be loaded.", true);
     } finally {
       state.busy = false;
