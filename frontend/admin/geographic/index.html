@@ -6,6 +6,8 @@
 <title>Geographic Election Monitoring | Naija Poll Watch</title>
 <link rel="stylesheet" href="/assets/css/app.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f1f5f9;color:#172033;font-family:Arial,sans-serif}
@@ -22,7 +24,7 @@ input,select{padding:11px;border:1px solid #cbd5e1;border-radius:7px;width:100%;
 .card,.panel{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:18px}
 .card span{display:block;color:#64748b;font-size:13px}
 .card strong{display:block;font-size:27px;margin-top:8px}
-#map{height:460px;border-radius:10px;z-index:1}
+#map{height:520px;border-radius:10px;z-index:1}.map-tools{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.map-tools select{max-width:320px}.map-source{font-size:12px;color:#64748b;margin-top:8px}
 .panel{margin-bottom:20px}
 .panel h2{margin-top:0}
 table{border-collapse:collapse;width:100%;min-width:650px}
@@ -103,9 +105,17 @@ button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:whi
 </section>
 
 <section class="panel">
-<h2>Report Distribution Map</h2>
-<p>Markers show the actual GPS coordinates attached to submitted incidents and polling-unit observations. Select a marker to see its polling unit and report reference. Records without GPS coordinates remain in the register but cannot be accurately pinned on the map.</p>
+<h2>World Map & Official Polling Units</h2>
+<p>Start from the world view, then select a Nigerian state to load its INEC polling-unit register and available locator coordinates. Report markers remain separately identified.</p>
+<div class="map-tools">
+<button type="button" id="worldView">World View</button>
+<button type="button" id="nigeriaView">Nigeria View</button>
+<select id="puState"><option value="">Choose a state to load polling units</option></select>
+<button type="button" id="clearPU">Clear Polling Units</button>
+</div>
+<div id="puNotice" class="notice" aria-live="polite">Select a state to load its polling units and available INEC locator coordinates.</div>
 <div id="map"></div>
+<p class="map-source">Polling-unit register and coordinates: INEC CVR locator data mirrored in the <a href="https://github.com/kcemenike/find-my-polling-unit" target="_blank" rel="noopener">public dataset repository</a>. Coordinate availability varies; units without published coordinates are listed but not pinned. Observer GPS reports are a separate layer.</p>
 <div class="legend">
 <span><i class="dot" style="background:#d97706"></i>Pending</span>
 <span><i class="dot" style="background:#0284c7"></i>Under Review</span>
@@ -134,6 +144,7 @@ button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:whi
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="/assets/auth-client.js"></script>
 <script src="/assets/js/auth.js"></script>
 <script src="/assets/js/npw-api.js"></script>
