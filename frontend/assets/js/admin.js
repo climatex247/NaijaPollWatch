@@ -1193,6 +1193,7 @@
     const jobs = [
       ["National dashboard", loadDashboard],
       ["National command centre", loadCommandCentre],
+      ["Live Situation Room", loadSituationRoom],
       ["Observer deployment", loadDeployment],
       ["Observer attendance", () => loadAttendance(0)],
       ["Incident reports", () => loadIncidents(0)],
@@ -1274,7 +1275,10 @@
       ["incidentsContent", "incidents-export", "Incidents"],
       ["observationsContent", "observations-export", "Observations"],
       ["reportsContent", "reports-export", "Election-Reports"],
-      ["feedbackContent", "feedback-export", "Member-Feedback"]
+      ["feedbackContent", "feedback-export", "Member-Feedback"],
+      ["situationRoomAlerts", "situation-alerts-export", "Situation-Room-Alerts"],
+      ["situationRoomStates", "situation-states-export", "State-Reporting-Coverage"],
+      ["situationRoomGps", "situation-gps-export", "GPS-Field-Records"]
     ];
 
     sections.forEach(([containerId, buttonId, filename]) => {
