@@ -112,9 +112,27 @@
 
 <section id="deploymentPanel" class="command-hidden">
   <section class="command-panel">
-    <h2>State and LGA Deployment</h2>
-    <p class="command-muted">Observer assignment distribution by geographic location.</p>
+    <h2>Observer Management Centre</h2>
+    <p class="command-muted">Review deployment coverage and create assignments for registered members. Use the member ID shown in the registered-member directory.</p>
+    <div class="command-panel" style="margin:16px 0">
+      <h3>Create Observer Assignment</h3>
+      <form id="observerAssignmentForm" class="command-filters">
+        <select id="assignmentObserver" required><option value="">Loading registered members…</option></select>
+        <input id="assignmentTitle" maxlength="200" placeholder="Assignment title" required>
+        <select id="assignmentState" required><option value="">Select state</option></select>
+        <select id="assignmentLga" required disabled><option value="">Select LGA</option></select>
+        <input id="assignmentElection" maxlength="180" placeholder="Election name (optional)">
+        <input id="assignmentStart" type="datetime-local" aria-label="Scheduled start (optional)">
+        <input id="assignmentEnd" type="datetime-local" aria-label="Scheduled end (optional)">
+        <textarea id="assignmentInstructions" maxlength="5000" placeholder="Instructions for observer (optional)"></textarea>
+        <button class="command-button" type="submit">Create Assignment</button>
+      </form>
+      <div id="assignmentMessage" class="command-message" aria-live="polite"></div>
+    </div>
+    <h3>Deployment Coverage by State and LGA</h3>
     <div id="deploymentContent">Loading deployment data...</div>
+    <h3>Recent Observer Assignments</h3>
+    <div id="observerAssignmentsContent">Loading assignments…</div>
   </section>
 </section>
 
