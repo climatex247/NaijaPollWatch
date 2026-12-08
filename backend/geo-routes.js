@@ -200,6 +200,96 @@ function registerGeoRoutes(app) {
     });
 
 
+
+    // INEC CVR polling-unit hierarchy and locator coordinates.
+    // Files are mirrored from public INEC CVR portal responses; no coordinates are generated.
+    const inecStateFiles = {
+        "1":"abia","2":"adamawa","3":"akwa-ibom","4":"anambra","5":"bauchi",
+        "6":"bayelsa","7":"benue","8":"borno","9":"cross-river","10":"delta",
+        "11":"ebonyi","12":"edo","13":"ekiti","14":"enugu","15":"fct",
+        "16":"gombe","17":"imo","18":"jigawa","19":"kaduna","20":"kano",
+        "21":"katsina","22":"kebbi","23":"kogi","24":"kwara","25":"lagos",
+        "26":"nasarawa","27":"niger","28":"ogun","29":"ondo","30":"osun",
+        "31":"oyo","32":"plateau","33":"rivers","34":"sokoto","35":"taraba",
+        "36":"yobe","37":"zamfara"
+    };
+    const pollingUnitCache = new Map();
+
+    app.get('/api/geo/polling-units-map', async (req, res) => {
+        try {
+            const stateId = String(req.query.stateId || '');
+            const slug = inecStateFiles[stateId];
+            if (!slug) {
+                return res.status(400).json({ success: false, message: 'Select a valid INEC state.' });
+            }
+
+            const cached = pollingUnitCache.get(stateId);
+            if (cached && Date.now() - cached.loadedAt < 6 * 60 * 60 * 1000) {
+                return res.json(cached.data);
+            }
+
+            const base = 'https://raw.githubusercontent.com/kcemenike/find-my-polling-unit/main/inec_scraped/';
+            const [hierarchyResponse, coordsResponse] = await Promise.all([
+                fetch(base + `state_${stateId}_${slug}.json`),
+                fetch(base + `state_${stateId}_${slug}_coords.json`)
+            ]);
+
+            if (!hierarchyResponse.ok) {
+                throw new Error('INEC polling-unit register is temporarily unavailable.');
+            }
+
+            const hierarchy = await hierarchyResponse.json();
+            const coordinates = coordsResponse.ok ? await coordsResponse.json() : {};
+            const units = [];
+
+            for (const lga of hierarchy.lgas || []) {
+                for (const ward of lga.wards || []) {
+                    for (const pu of ward.pus || []) {
+                        const point = coordinates[String(pu.id)] || {};
+                        const lat = Number(point.lat);
+                        const lng = Number(point.lng);
+                        const valid = Number.isFinite(lat) && Number.isFinite(lng)
+                            && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15;
+
+                        units.push({
+                            id: String(pu.id),
+                            code: pu.code || '',
+                            name: pu.name || '',
+                            lga: lga.name || '',
+                            lgaCode: lga.code || '',
+                            ward: ward.name || '',
+                            wardCode: ward.code || '',
+                            latitude: valid ? lat : null,
+                            longitude: valid ? lng : null,
+                            coordinateSource: valid ? 'INEC CVR locator' : null
+                        });
+                    }
+                }
+            }
+
+            const data = {
+                success: true,
+                source: 'INEC CVR portal data (publicly mirrored; coordinates returned by INEC locator)',
+                state: hierarchy.name,
+                stateId,
+                total: units.length,
+                mapped: units.filter(unit => unit.latitude !== null).length,
+                unmapped: units.filter(unit => unit.latitude === null).length,
+                pollingUnits: units
+            };
+
+            pollingUnitCache.set(stateId, { loadedAt: Date.now(), data });
+            res.set('Cache-Control', 'public, max-age=300');
+            return res.json(data);
+        } catch (error) {
+            console.error('INEC polling-unit map lookup failed:', error.message);
+            return res.status(502).json({
+                success: false,
+                message: 'Could not load the INEC polling-unit register. Please try again.'
+            });
+        }
+    });
+
     // Validate the complete INEC hierarchy before account creation.
     app.post('/api/geo/validate', (req, res) => {
         try {
