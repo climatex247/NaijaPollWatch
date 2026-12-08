@@ -17,6 +17,8 @@
     reports: "/api/admin/election-reports",
     feedback: "/api/admin/feedback",
     deployment: "/api/admin/observer-assignments/deployment-summary",
+    assignments: "/api/admin/observer-assignments",
+    members: "/api/admin/members",
     attendance: "/api/admin/observer-assignments/attendance",
     incidents: "/api/incidents",
     observations: "/api/observations",
@@ -180,6 +182,101 @@
     setStat("totalFeedback", stats.totalFeedback ?? stats.total_feedback ?? stats.feedback);
   }
 
+  async function post(path, body) {
+    if (!window.NPW_API || typeof window.NPW_API.post !== "function") throw new Error("Naija Poll Watch API client is unavailable.");
+    return window.NPW_API.post(path, body);
+  }
+
+  async function loadAssignmentFormOptions() {
+    const memberSelect = $("assignmentObserver");
+    const stateSelect = $("assignmentState");
+    try {
+      const results = await Promise.all([get(API.members + "?limit=100"), get("/api/geo/states")]);
+      const members = extractRows(results[0], ["members"]);
+      memberSelect.replaceChildren(new Option("Select registered member", ""));
+      members.forEach(member => memberSelect.appendChild(new Option((member.name || "Member") + " — " + (member.email || member.membership_number || member.id), member.id)));
+      if (!members.length) memberSelect.replaceChildren(new Option("No registered members found", ""));
+      stateSelect.replaceChildren(new Option("Select state", ""));
+      (results[1].states || []).forEach(state => stateSelect.appendChild(new Option(state.name, state.code)));
+    } catch (error) {
+      memberSelect.replaceChildren(new Option("Could not load members — check founder access", ""));
+      $("assignmentMessage").textContent = error.message;
+    }
+  }
+
+  async function loadAssignmentLgas() {
+    const stateCode = $("assignmentState").value;
+    const select = $("assignmentLga");
+    select.replaceChildren(new Option("Select LGA", ""));
+    select.disabled = true;
+    if (!stateCode) return;
+    const data = await get("/api/geo/lgas?stateCode=" + encodeURIComponent(stateCode));
+    (data.lgas || []).forEach(lga => select.appendChild(new Option(lga.name, lga.code)));
+    select.disabled = false;
+  }
+
+  async function loadObserverAssignments() {
+    const data = await get(API.assignments + "?limit=100");
+    const rows = extractRows(data, ["assignments"]);
+    table("observerAssignmentsContent", [
+      {label:"Reference", value:x=>x.assignment_reference},
+      {label:"Observer User ID", value:x=>x.observer_user_id},
+      {label:"Assignment", value:x=>x.assignment_title},
+      {label:"State", value:x=>x.state_code},
+      {label:"LGA", value:x=>x.lga_code},
+      {label:"Election", value:x=>x.election_name},
+      {label:"Status", value:x=>x.status},
+      {label:"Scheduled Start", value:x=>date(x.scheduled_start)}
+    ], rows, "No observer assignments have been created yet.", (assignment, actions) => {
+      const update = make("button", "Update Status", "command-button secondary");
+      update.type = "button";
+      update.addEventListener("click", async () => {
+        const allowed = ["assigned","accepted","declined","in_progress","completed","cancelled"];
+        const next = prompt("Enter status: " + allowed.join(", "), assignment.status || "assigned");
+        if (next === null) return;
+        if (!allowed.includes(next.trim())) return message("Invalid observer assignment status.", true);
+        try {
+          await patch(API.assignments + "/" + encodeURIComponent(assignment.id), {status:next.trim()});
+          message("Observer assignment status updated.");
+          await loadObserverAssignments();
+          await loadDeployment();
+        } catch (error) { message(error.message, true); }
+      });
+      actions.appendChild(update);
+    });
+  }
+
+  function initializeObserverManagement() {
+    $("assignmentState")?.addEventListener("change", () => loadAssignmentLgas().catch(error => $("assignmentMessage").textContent = error.message));
+    $("observerAssignmentForm")?.addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const start = $("assignmentStart").value;
+      const end = $("assignmentEnd").value;
+      if (start && end && new Date(end) <= new Date(start)) { $("assignmentMessage").textContent = "Scheduled end must be later than scheduled start."; return; }
+      const payload = {
+        observerUserId: $("assignmentObserver").value,
+        assignmentTitle: $("assignmentTitle").value.trim(),
+        stateCode: $("assignmentState").value,
+        lgaCode: $("assignmentLga").value,
+        electionName: $("assignmentElection").value.trim() || null,
+        scheduledStart: start ? new Date(start).toISOString() : null,
+        scheduledEnd: end ? new Date(end).toISOString() : null,
+        instructions: $("assignmentInstructions").value.trim() || null
+      };
+      try {
+        $("assignmentMessage").textContent = "Creating assignment…";
+        await post(API.assignments, payload);
+        $("assignmentMessage").textContent = "Observer assignment created successfully.";
+        form.reset();
+        $("assignmentLga").replaceChildren(new Option("Select LGA", ""));
+        $("assignmentLga").disabled = true;
+        await Promise.all([loadObserverAssignments(), loadDeployment()]);
+      } catch (error) { $("assignmentMessage").textContent = error.message || "Could not create assignment."; }
+    });
+    loadAssignmentFormOptions();
+    loadObserverAssignments().catch(error => { $("observerAssignmentsContent").textContent = error.message; });
+  }
   async function loadDeployment() {
     const data = await get(API.deployment);
     const rows = extractRows(data, ["locations", "deployments", "summary"]);
@@ -824,6 +921,7 @@
   }
 
   installExportButtons();
+  initializeObserverManagement();
   refresh();
 
   // NPW_AUTO_REFRESH_INTERVAL: refresh visible command centre every 60 seconds.
