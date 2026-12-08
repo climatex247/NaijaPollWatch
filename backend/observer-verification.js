@@ -105,6 +105,60 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     }
   });
 
+  founder.get('/national-command-summary', async (req, res) => {
+    try {
+      await ready;
+      const [applications, deployments, attendance, reports] = await Promise.all([
+        pool.query(`
+          SELECT
+            COUNT(*)::int AS total_applications,
+            COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
+            COUNT(*) FILTER (WHERE status = 'under_review')::int AS under_review,
+            COUNT(*) FILTER (WHERE status = 'needs_information')::int AS needs_information,
+            COUNT(*) FILTER (WHERE status = 'approved')::int AS approved,
+            COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected,
+            COUNT(*) FILTER (WHERE status = 'suspended')::int AS suspended
+          FROM public.observer_applications
+        `),
+        pool.query(`
+          SELECT
+            COUNT(*)::int AS total_assignments,
+            COUNT(DISTINCT state_code)::int AS states_covered,
+            COUNT(DISTINCT (state_code, lga_code))::int AS lgas_covered,
+            COUNT(*) FILTER (WHERE status = 'assigned')::int AS assigned,
+            COUNT(*) FILTER (WHERE status = 'accepted')::int AS accepted,
+            COUNT(*) FILTER (WHERE status = 'in_progress')::int AS in_progress,
+            COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
+            COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancelled
+          FROM public.observer_assignments
+        `),
+        pool.query(`
+          SELECT
+            COUNT(*)::int AS attendance_records,
+            COUNT(*) FILTER (WHERE attendance_status IN ('present','late','checked_out'))::int AS checked_in
+          FROM public.observer_attendance
+        `),
+        pool.query(`
+          SELECT
+            COUNT(*)::int AS total_reports,
+            COUNT(*) FILTER (WHERE status IN ('pending','submitted','under_review'))::int AS pending_reports
+          FROM public.election_reports
+        `)
+      ]);
+      res.json({
+        success: true,
+        generatedAt: new Date().toISOString(),
+        applications: applications.rows[0],
+        deployments: deployments.rows[0],
+        attendance: attendance.rows[0],
+        reports: reports.rows[0]
+      });
+    } catch (error) {
+      console.error('National command summary:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load national command summary.' });
+    }
+  });
+
   founder.get('/approved-members', async (req, res) => {
     try {
       await ready;
