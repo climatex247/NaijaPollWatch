@@ -169,6 +169,64 @@
     container.appendChild(wrapper);
   }
 
+  async function loadCommandCentre() {
+    const messageBox = $("commandCentreMessage");
+    messageBox.textContent = "Loading national monitoring figures…";
+    try {
+      const data = await get("/api/admin/observer-verification/national-command-summary");
+      const a = data.applications || {};
+      const d = data.deployments || {};
+      const att = data.attendance || {};
+      const reports = data.reports || {};
+      const cards = [
+        ["Observer applications", a.total_applications],
+        ["Approved observers", a.approved],
+        ["States with deployments", d.states_covered],
+        ["LGAs with deployments", d.lgas_covered],
+        ["Observer assignments", d.total_assignments],
+        ["Active field work", d.in_progress],
+        ["Completed assignments", d.completed],
+        ["Attendance records", att.attendance_records],
+        ["Reports received", reports.total_reports],
+        ["Reports awaiting review", reports.pending_reports]
+      ];
+      const grid = $("commandCentreCards");
+      grid.replaceChildren();
+      cards.forEach(([label,value]) => {
+        const card = document.createElement("article");
+        card.className = "command-card";
+        card.append(make("span",label),make("strong",number(value)));
+        grid.appendChild(card);
+      });
+      table("commandCentreApplications", [
+        {label:"Total",value:()=>number(a.total_applications)},
+        {label:"Pending",value:()=>number(a.pending)},
+        {label:"Under review",value:()=>number(a.under_review)},
+        {label:"Needs information",value:()=>number(a.needs_information)},
+        {label:"Approved",value:()=>number(a.approved)},
+        {label:"Rejected",value:()=>number(a.rejected)},
+        {label:"Suspended",value:()=>number(a.suspended)}
+      ], [{}], "No application summary available.");
+      table("commandCentreCoverage", [
+        {label:"States covered",value:()=>number(d.states_covered)},
+        {label:"LGAs covered",value:()=>number(d.lgas_covered)},
+        {label:"Assigned",value:()=>number(d.assigned)},
+        {label:"Accepted",value:()=>number(d.accepted)},
+        {label:"In progress",value:()=>number(d.in_progress)},
+        {label:"Completed",value:()=>number(d.completed)},
+        {label:"Cancelled",value:()=>number(d.cancelled)}
+      ], [{}], "No deployment summary available.");
+      table("commandCentreReports", [
+        {label:"Total reports",value:()=>number(reports.total_reports)},
+        {label:"Awaiting review",value:()=>number(reports.pending_reports)}
+      ], [{}], "No report summary available.");
+      $("commandCentreUpdated").textContent = "Updated: " + date(data.generatedAt);
+      messageBox.textContent = "National monitoring summary loaded.";
+    } catch (error) {
+      messageBox.textContent = error.message || "Could not load national command centre.";
+    }
+  }
+
   async function loadDashboard() {
     const data = await get(API.dashboard);
     const stats = data.dashboard || data.stats || data;
@@ -885,6 +943,7 @@
 
     const jobs = [
       ["National dashboard", loadDashboard],
+      ["National command centre", loadCommandCentre],
       ["Observer deployment", loadDeployment],
       ["Observer attendance", () => loadAttendance(0)],
       ["Incident reports", () => loadIncidents(0)],
@@ -993,7 +1052,7 @@
     });
 
     [
-      "overview", "map", "deployment", "observerReviews", "attendance", "incidents",
+      "overview", "commandCentre", "map", "deployment", "observerReviews", "attendance", "incidents",
       "observations", "trends", "reports", "feedback", "rewards"
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
@@ -1001,11 +1060,12 @@
   }
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "observerReviews") loadObserverReviews(); });
+    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); });
   });
 
   $("refreshAdmin").addEventListener("click", refresh);
   $("refreshObserverReviews")?.addEventListener("click", loadObserverReviews);
+  $("refreshCommandCentre")?.addEventListener("click", loadCommandCentre);
   $("observerReviewFilter")?.addEventListener("change", loadObserverReviews);
   $("filterAttendance").addEventListener("click", () => safeLoad("Attendance", () => loadAttendance(0)));
   $("filterIncidents").addEventListener("click", () => safeLoad("Incidents", () => loadIncidents(0)));
