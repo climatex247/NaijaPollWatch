@@ -191,16 +191,30 @@
     const memberSelect = $("assignmentObserver");
     const stateSelect = $("assignmentState");
     try {
-      const results = await Promise.all([get(API.members + "?limit=100"), get("/api/geo/states")]);
-      const members = extractRows(results[0], ["members"]);
-      memberSelect.replaceChildren(new Option("Select registered member", ""));
-      members.forEach(member => memberSelect.appendChild(new Option((member.name || "Member") + " — " + (member.email || member.membership_number || member.id), member.id)));
-      if (!members.length) memberSelect.replaceChildren(new Option("No registered members found", ""));
+      const results = await Promise.all([
+        get("/api/admin/observer-verification/approved-members"),
+        get("/api/geo/states")
+      ]);
+      const observers = results[0].observers || [];
+      memberSelect.replaceChildren(new Option("Select founder-approved observer", ""));
+      observers.forEach(observer => {
+        const location = [observer.state, observer.lga, observer.ward, observer.polling_unit].filter(Boolean).join(" / ");
+        const label = [
+          observer.full_name,
+          observer.membership_id,
+          observer.observer_id,
+          location
+        ].filter(Boolean).join(" — ");
+        memberSelect.appendChild(new Option(label, observer.user_id));
+      });
+      if (!observers.length) {
+        memberSelect.replaceChildren(new Option("No approved observers available", ""));
+      }
       stateSelect.replaceChildren(new Option("Select state", ""));
       (results[1].states || []).forEach(state => stateSelect.appendChild(new Option(state.name, state.code)));
     } catch (error) {
-      memberSelect.replaceChildren(new Option("Could not load members — check founder access", ""));
-      $("assignmentMessage").textContent = error.message;
+      memberSelect.replaceChildren(new Option("Could not load approved observers — check founder access", ""));
+      $("assignmentMessage").textContent = error.message || "Could not load assignment options.";
     }
   }
 
