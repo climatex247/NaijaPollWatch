@@ -686,33 +686,89 @@ function createAdminRouter(pool, authenticate, getUserId) {
   });
 
 
-  // Geographic election report data for the admin GPS monitoring map.
+  // Combined GPS map data: legacy reports, incidents and polling-unit observations.
   router.get('/geographic/reports', async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT
-           id,
-           report_reference AS reference,
-           report_reference,
-           state,
-           lga AS local_government,
-           lga,
-           ward,
-           polling_unit,
-           election_type,
-           incident_category AS category,
-           incident_category,
-           CASE status
-             WHEN 'submitted' THEN 'pending'
-             WHEN 'under_review' THEN 'reviewing'
-             ELSE status
-           END AS status,
-           latitude,
-           longitude,
-           created_at
-         FROM election_reports
-         ORDER BY created_at DESC
-         LIMIT 1000`
+        `SELECT * FROM (
+          SELECT
+            id::text AS id,
+            report_reference AS reference,
+            report_reference,
+            state,
+            lga AS local_government,
+            lga,
+            ward,
+            polling_unit,
+            election_type,
+            incident_category AS category,
+            incident_category,
+            CASE status
+              WHEN 'submitted' THEN 'pending'
+              WHEN 'under_review' THEN 'reviewing'
+              ELSE status
+            END AS status,
+            latitude,
+            longitude,
+            created_at,
+            'legacy_report'::text AS record_type
+          FROM election_reports
+          WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+
+          UNION ALL
+
+          SELECT
+            id::text,
+            incident_reference AS reference,
+            incident_reference AS report_reference,
+            state_code AS state,
+            lga_code AS local_government,
+            lga_code AS lga,
+            ward_code AS ward,
+            polling_unit_code AS polling_unit,
+            NULL::text AS election_type,
+            incident_type AS category,
+            incident_type AS incident_category,
+            CASE status
+              WHEN 'submitted' THEN 'pending'
+              WHEN 'under_review' THEN 'reviewing'
+              ELSE status
+            END AS status,
+            latitude,
+            longitude,
+            created_at,
+            'incident'::text AS record_type
+          FROM election_incidents
+          WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+
+          UNION ALL
+
+          SELECT
+            id::text,
+            observation_reference AS reference,
+            observation_reference AS report_reference,
+            state_code AS state,
+            lga_code AS local_government,
+            lga_code AS lga,
+            ward_code AS ward,
+            polling_unit_code AS polling_unit,
+            NULL::text AS election_type,
+            observation_type AS category,
+            observation_type AS incident_category,
+            CASE status
+              WHEN 'submitted' THEN 'pending'
+              WHEN 'under_review' THEN 'reviewing'
+              ELSE status
+            END AS status,
+            latitude,
+            longitude,
+            created_at,
+            'observation'::text AS record_type
+          FROM polling_unit_observations
+          WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+        ) gps_reports
+        ORDER BY created_at DESC
+        LIMIT 3000`
       );
 
       res.json({
@@ -721,7 +777,7 @@ function createAdminRouter(pool, authenticate, getUserId) {
         reports: result.rows
       });
     } catch (error) {
-      console.error('Admin geographic reports:', error);
+      console.error('Admin geographic reports:', error.message);
       res.status(500).json({
         success: false,
         error: 'Could not load geographic election reports'
