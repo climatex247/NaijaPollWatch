@@ -248,14 +248,18 @@
     if (!select) return;
     try {
       const result = await fetch("/api/geo/states", { cache: "no-store" }).then(r => r.json());
-      (result.states || []).forEach(item => {
+      state.states = result.states || [];
+      state.states.forEach(item => {
         const option = document.createElement("option");
         option.value = item.code;
         option.textContent = item.name;
         select.appendChild(option);
+        const registerOption = option.cloneNode(true);
+        $("registerState").appendChild(registerOption);
       });
     } catch (error) {
-      $("puNotice").textContent = "Could not load the INEC state list.";
+      $("puNotice").textContent = "Could not load the state list.";
+      $("registerNotice").textContent = "Could not load the electoral state list.";
     }
   }
 
@@ -350,6 +354,76 @@
     notice("The Naija Poll Watch API client is unavailable.", true);
     return;
   }
+
+
+  async function loadRegisterOptions(path, select, key, placeholder) {
+    select.replaceChildren();
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    select.appendChild(first);
+    select.disabled = true;
+    const response = await fetch(path, {cache:"no-store"});
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || "Could not load geographic options.");
+    (data[key] || []).forEach(item => {
+      const option = document.createElement("option");
+      option.value = item.code;
+      option.textContent = item.name;
+      select.appendChild(option);
+    });
+    select.disabled = false;
+    return data[key] || [];
+  }
+
+  $("registerState").addEventListener("change", async () => {
+    const code = $("registerState").value;
+    $("registerLga").replaceChildren(new Option("Select LGA",""));
+    $("registerWard").replaceChildren(new Option("Select ward",""));
+    $("registerPollingUnit").replaceChildren(new Option("Select polling unit",""));
+    $("registerLga").disabled = $("registerWard").disabled = $("registerPollingUnit").disabled = true;
+    $("registerDetails").replaceChildren();
+    if (!code) return;
+    try {
+      const rows = await loadRegisterOptions("/api/geo/lgas?stateCode="+encodeURIComponent(code),$("registerLga"),"lgas","Select LGA");
+      $("registerNotice").textContent = rows.length.toLocaleString()+" LGAs loaded. Select an LGA.";
+    } catch(e) {$("registerNotice").textContent=e.message;}
+  });
+
+  $("registerLga").addEventListener("change", async () => {
+    const stateCode=$("registerState").value, lgaCode=$("registerLga").value;
+    $("registerWard").replaceChildren(new Option("Select ward",""));
+    $("registerPollingUnit").replaceChildren(new Option("Select polling unit",""));
+    $("registerWard").disabled=$("registerPollingUnit").disabled=true;
+    $("registerDetails").replaceChildren();
+    if(!lgaCode)return;
+    try {
+      const rows=await loadRegisterOptions("/api/geo/wards?stateCode="+encodeURIComponent(stateCode)+"&lgaCode="+encodeURIComponent(lgaCode),$("registerWard"),"wards","Select ward");
+      $("registerNotice").textContent=rows.length.toLocaleString()+" wards loaded. Select a ward.";
+    } catch(e){$("registerNotice").textContent=e.message;}
+  });
+
+  $("registerWard").addEventListener("change", async () => {
+    const stateCode=$("registerState").value,lgaCode=$("registerLga").value,wardCode=$("registerWard").value;
+    $("registerPollingUnit").replaceChildren(new Option("Select polling unit",""));
+    $("registerPollingUnit").disabled=true;
+    $("registerDetails").replaceChildren();
+    if(!wardCode)return;
+    try {
+      const rows=await loadRegisterOptions("/api/geo/polling-units?stateCode="+encodeURIComponent(stateCode)+"&lgaCode="+encodeURIComponent(lgaCode)+"&wardCode="+encodeURIComponent(wardCode),$("registerPollingUnit"),"pollingUnits","Select polling unit");
+      $("registerNotice").textContent=rows.length.toLocaleString()+" polling units loaded for this ward.";
+    } catch(e){$("registerNotice").textContent=e.message;}
+  });
+
+  $("registerPollingUnit").addEventListener("change", () => {
+    const selected=$("registerPollingUnit");
+    const option=selected.options[selected.selectedIndex];
+    const row=document.createElement("tr");
+    const values=[option?.textContent,option?.value,"Reference hierarchy lookup","—","—"];
+    values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value||"—";row.appendChild(cell);});
+    $("registerDetails").replaceChildren(row);
+    $("registerNotice").textContent="Polling unit selected. Reference codes are from the geographic lookup dataset.";
+  });
 
   initializeMap();
   loadINECStates();
