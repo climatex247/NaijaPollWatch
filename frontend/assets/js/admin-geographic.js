@@ -262,7 +262,7 @@
       points.forEach(point => {
         const lat = Number(point.latitude), lng = Number(point.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
-        const color = point.record_type === "incident" ? "#dc2626" : "#7c3aed";
+        const color = point.record_type === "incident" ? "#dc2626" : point.record_type === "observer_attendance" ? "#0284c7" : "#7c3aed";
         const marker = L.circleMarker([lat,lng], {
           radius: point.severity === "critical" ? 10 : 7,
           color, fillColor: color, fillOpacity: 0.82, weight: 2
@@ -272,7 +272,7 @@
         title.textContent = point.title || point.reference || "Election field record";
         const detail = document.createElement("p");
         detail.textContent = [
-          point.record_type === "incident" ? "Incident" : "Polling-unit observation",
+          point.record_type === "incident" ? "Incident" : point.record_type === "observer_attendance" ? "Observer attendance GPS" : "Polling-unit observation",
           point.reference,
           point.state_code, point.lga_code, point.ward_code, point.polling_unit_code
         ].filter(Boolean).join(" · ");
