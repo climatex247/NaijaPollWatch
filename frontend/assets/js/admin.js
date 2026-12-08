@@ -278,28 +278,86 @@
     loadObserverAssignments().catch(error => { $("observerAssignmentsContent").textContent = error.message; });
   }
   async function loadObserverReviews() {
-    const box=$("observerReviewsContent"), filter=$("observerReviewFilter").value;
-    box.textContent="Loading observer applications…";
+    const box = $("observerReviewsContent");
+    const filter = $("observerReviewFilter").value;
+    box.textContent = "Loading observer applications…";
     try {
-      const data=await get("/api/admin/observers/reviews");
-      const rows=(data.observers||[]).filter(row=>!filter||row.review_status===filter);
-      if(!rows.length){box.textContent="No observer applications match this filter.";return;}
-      const wrap=document.createElement("div");wrap.className="command-table-wrap";
-      const t=document.createElement("table"),thead=document.createElement("thead"),trh=document.createElement("tr");
-      ["Name","Membership No.","Email","Phone","State / LGA","Ward / Polling Unit","Email verified","Review status","Decision"].forEach(x=>{const th=document.createElement("th");th.textContent=x;trh.appendChild(th);});
-      thead.appendChild(trh);t.appendChild(thead);const tbody=document.createElement("tbody");
-      rows.forEach(row=>{
-        const tr=document.createElement("tr");
-        [row.full_name,row.membership_id,row.email,row.phone,[row.state,row.lga].filter(Boolean).join(" / "),[row.ward,row.polling_unit].filter(Boolean).join(" / "),row.email_verified?"Verified":"Not verified",row.review_status].forEach(x=>{const td=document.createElement("td");td.textContent=x==null?"—":String(x);tr.appendChild(td);});
-        const td=document.createElement("td"),sel=document.createElement("select");
-        [["approved","Approve"],["needs_information","Request information"],["rejected","Reject"],["pending","Return to pending"]].forEach(([v,l])=>sel.appendChild(new Option(l,v)));sel.value=row.review_status;
-        const notes=document.createElement("textarea");notes.maxLength=3000;notes.placeholder="Review notes / reason (optional)";notes.value=row.review_notes||"";
-        const save=make("button","Save Decision","command-button");save.type="button";
-        save.addEventListener("click",async()=>{try{save.disabled=true;await patch("/api/admin/observers/reviews/"+encodeURIComponent(row.user_id),{status:sel.value,notes:notes.value});$("observerReviewMessage").textContent="Decision saved. This is an internal review only.";await loadObserverReviews();}catch(e){$("observerReviewMessage").textContent=e.message;save.disabled=false;}});
-        td.append(sel,notes,save);tr.appendChild(td);tbody.appendChild(tr);
+      const query = filter ? "?status=" + encodeURIComponent(filter) : "";
+      const data = await get("/api/admin/observer-verification/applications" + query);
+      const rows = data.applications || [];
+      if (!rows.length) { box.textContent = "No observer applications match this filter."; return; }
+
+      const wrap = document.createElement("div");
+      wrap.className = "command-table-wrap";
+      const t = document.createElement("table");
+      t.className = "command-table";
+      const thead = document.createElement("thead");
+      const trh = document.createElement("tr");
+      ["Applicant","Membership No.","Email","Phone","State / LGA","Ward / Polling Unit","Email verified","Application","Observer ID","Founder decision"].forEach(label => trh.appendChild(make("th", label)));
+      thead.appendChild(trh); t.appendChild(thead);
+      const tbody = document.createElement("tbody");
+
+      rows.forEach(row => {
+        const tr = document.createElement("tr");
+        [
+          row.full_name, row.membership_id, row.email, row.phone,
+          [row.state,row.lga].filter(Boolean).join(" / "),
+          [row.ward,row.polling_unit].filter(Boolean).join(" / "),
+          row.email_verified ? "Verified" : "Not verified",
+          row.status, row.observer_id || "Not issued"
+        ].forEach(value => tr.appendChild(make("td", value)));
+
+        const actionCell = document.createElement("td");
+        const decision = document.createElement("select");
+        [
+          ["under_review","Mark under review"],
+          ["needs_information","Request information"],
+          ["approved","Approve observer"],
+          ["rejected","Reject application"],
+          ["suspended","Suspend approval"]
+        ].forEach(([value,label]) => decision.appendChild(new Option(label,value)));
+        decision.value = row.status === "approved" ? "suspended" : (row.status === "rejected" ? "rejected" : row.status === "needs_information" ? "needs_information" : "under_review");
+
+        const note = document.createElement("textarea");
+        note.maxLength = 2000;
+        note.placeholder = "Reason or instructions for applicant";
+        note.value = row.review_note || "";
+        note.setAttribute("aria-label","Founder review note");
+
+        const save = make("button","Save decision","command-button");
+        save.type = "button";
+        save.addEventListener("click", async () => {
+          if (decision.value === "approved" && !row.email_verified) {
+            $("observerReviewMessage").textContent = "Cannot approve: the member email is not verified.";
+            return;
+          }
+          if (decision.value === "rejected" && !note.value.trim()) {
+            $("observerReviewMessage").textContent = "Enter a reason before rejecting an application.";
+            return;
+          }
+          try {
+            save.disabled = true;
+            await patch("/api/admin/observer-verification/applications/" + encodeURIComponent(row.id), {
+              status: decision.value,
+              reviewNote: note.value.trim()
+            });
+            $("observerReviewMessage").textContent = decision.value === "approved"
+              ? "Observer approved. A unique Naija Poll Watch observer ID has been issued."
+              : "Founder review decision saved.";
+            await loadObserverReviews();
+          } catch (error) {
+            $("observerReviewMessage").textContent = error.message || "Could not save decision.";
+            save.disabled = false;
+          }
+        });
+        actionCell.append(decision,note,save);
+        tr.appendChild(actionCell);
+        tbody.appendChild(tr);
       });
-      t.appendChild(tbody);wrap.appendChild(t);box.replaceChildren(wrap);
-    }catch(e){box.textContent=e.message||"Could not load observer applications.";}
+      t.appendChild(tbody); wrap.appendChild(t); box.replaceChildren(wrap);
+    } catch (error) {
+      box.textContent = error.message || "Could not load observer applications.";
+    }
   }
   async function loadDeployment() {
     const data = await get(API.deployment);
