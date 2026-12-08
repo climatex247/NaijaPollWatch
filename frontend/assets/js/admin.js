@@ -800,7 +800,7 @@
     });
 
     [
-      "overview", "deployment", "attendance", "incidents",
+      "overview", "map", "deployment", "attendance", "incidents",
       "observations", "trends", "reports", "feedback", "rewards"
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
