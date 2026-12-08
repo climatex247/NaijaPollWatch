@@ -125,6 +125,24 @@ button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:whi
 </section>
 
 <section class="panel">
+<h2>National Electoral Geography Register</h2>
+<p>Browse the electoral hierarchy using the application's geographic reference data. This is a lookup and coverage view; it does not edit or certify INEC records.</p>
+<div class="filters">
+<select id="registerState"><option value="">Select state</option></select>
+<select id="registerLga" disabled><option value="">Select LGA</option></select>
+<select id="registerWard" disabled><option value="">Select ward</option></select>
+<select id="registerPollingUnit" disabled><option value="">Select polling unit</option></select>
+</div>
+<div id="registerNotice" class="notice" aria-live="polite">Choose a state to browse its LGAs, wards and polling units.</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Polling Unit</th><th>Code</th><th>Location</th><th>Full Code</th><th>Portal ID</th></tr></thead>
+<tbody id="registerDetails"><tr><td colspan="5">No polling unit selected.</td></tr></tbody>
+</table>
+</div>
+</section>
+
+<section class="panel">
 <h2>Report Locations</h2>
 <div class="table-wrap">
 <table>
