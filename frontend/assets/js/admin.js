@@ -227,6 +227,93 @@
     }
   }
 
+  async function loadSituationRoom() {
+    const messageBox = $("situationRoomMessage");
+    messageBox.textContent = "Loading national situation data…";
+    try {
+      const [summary, critical, states, gps] = await Promise.all([
+        get("/api/admin/election-situation/summary"),
+        get("/api/admin/election-situation/critical?limit=100"),
+        get("/api/admin/election-situation/states"),
+        get("/api/admin/election-situation/map-points?limit=500")
+      ]);
+      const i = summary.incidents || {};
+      const o = summary.observations || {};
+      const cards = [
+        ["Incident reports", i.total],
+        ["Polling-unit observations", o.total],
+        ["Awaiting review", Number(i.submitted || 0) + Number(i.under_review || 0) + Number(o.submitted || 0) + Number(o.under_review || 0)],
+        ["Verified incident reports", i.verified],
+        ["Critical incidents", i.critical],
+        ["High-priority incidents", i.high],
+        ["GPS records", gps.count],
+        ["States reporting", states.count]
+      ];
+      const grid = $("situationRoomCards");
+      grid.replaceChildren();
+      cards.forEach(([label,value]) => {
+        const card = document.createElement("article");
+        card.className = "command-card";
+        card.append(make("span",label),make("strong",number(value)));
+        grid.appendChild(card);
+      });
+      const alertRows = (critical.incidents || []).map(row => ({
+        reference: row.incident_reference,
+        priority: row.severity,
+        title: row.title,
+        location: [row.state_code,row.lga_code,row.ward_code,row.polling_unit_code].filter(Boolean).join(" / "),
+        status: row.status,
+        created: date(row.created_at)
+      }));
+      table("situationRoomAlerts", [
+        {label:"Reference",value:x=>x.reference},
+        {label:"Priority",value:x=>String(x.priority || "").toUpperCase()},
+        {label:"Incident",value:x=>x.title},
+        {label:"State / LGA / Ward / PU",value:x=>x.location},
+        {label:"Status",value:x=>x.status},
+        {label:"Received",value:x=>x.created}
+      ], alertRows, "No active high-priority or critical incident alerts.");
+      const stateRows = (states.states || []).map(row => ({
+        state: row.state_code,
+        reports: row.total_reports,
+        incidents: row.incidents,
+        observations: row.observations,
+        serious: row.serious_reports,
+        awaiting: row.awaiting_review,
+        verified: row.verified
+      }));
+      table("situationRoomStates", [
+        {label:"State code",value:x=>x.state},
+        {label:"Total reports",value:x=>number(x.reports)},
+        {label:"Incidents",value:x=>number(x.incidents)},
+        {label:"Observations",value:x=>number(x.observations)},
+        {label:"High / critical",value:x=>number(x.serious)},
+        {label:"Awaiting review",value:x=>number(x.awaiting)},
+        {label:"Verified",value:x=>number(x.verified)}
+      ], stateRows, "No state-coded incident or observation records have been received yet.");
+      const gpsRows = (gps.points || []).slice(0,100).map(row => ({
+        reference: row.reference,
+        type: row.record_type,
+        location: [row.state_code,row.lga_code,row.ward_code,row.polling_unit_code].filter(Boolean).join(" / "),
+        coordinates: Number(row.latitude).toFixed(5) + ", " + Number(row.longitude).toFixed(5),
+        status: row.status,
+        severity: row.severity
+      }));
+      table("situationRoomGps", [
+        {label:"Reference",value:x=>x.reference},
+        {label:"Record type",value:x=>x.type},
+        {label:"State / LGA / Ward / PU",value:x=>x.location},
+        {label:"Submitted GPS",value:x=>x.coordinates},
+        {label:"Status",value:x=>x.status},
+        {label:"Severity",value:x=>x.severity}
+      ], gpsRows, "No incident or observation records with valid GPS coordinates are available yet.");
+      $("situationRoomUpdated").textContent = "Updated: " + date(summary.generatedAt || new Date().toISOString());
+      messageBox.textContent = "Situation Room refreshed from the database. Submitted and verified records remain separately labelled.";
+    } catch (error) {
+      messageBox.textContent = error.message || "Could not load national Situation Room.";
+    }
+  }
+
   async function loadDashboard() {
     const data = await get(API.dashboard);
     const stats = data.dashboard || data.stats || data;
@@ -1052,7 +1139,7 @@
     });
 
     [
-      "overview", "commandCentre", "map", "deployment", "observerReviews", "attendance", "incidents",
+      "overview", "commandCentre", "situationRoom", "map", "deployment", "observerReviews", "attendance", "incidents",
       "observations", "trends", "reports", "feedback", "rewards"
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
@@ -1060,12 +1147,13 @@
   }
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); });
+    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); if (button.dataset.tab === "situationRoom") loadSituationRoom(); });
   });
 
   $("refreshAdmin").addEventListener("click", refresh);
   $("refreshObserverReviews")?.addEventListener("click", loadObserverReviews);
   $("refreshCommandCentre")?.addEventListener("click", loadCommandCentre);
+  $("refreshSituationRoom")?.addEventListener("click", loadSituationRoom);
   $("observerReviewFilter")?.addEventListener("change", loadObserverReviews);
   $("filterAttendance").addEventListener("click", () => safeLoad("Attendance", () => loadAttendance(0)));
   $("filterIncidents").addEventListener("click", () => safeLoad("Incidents", () => loadIncidents(0)));
