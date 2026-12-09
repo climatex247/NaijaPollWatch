@@ -322,6 +322,63 @@
     }
   }
 
+  async function downloadSituationReport() {
+    const button = $("downloadSituationReport");
+    const days = Math.min(365, Math.max(1, Number($("situationReportDays").value) || 30));
+    button.disabled = true;
+    button.textContent = "Preparing report…";
+    try {
+      const query = new URLSearchParams({ days: String(days), limit: "1000" });
+      const [summary, states, critical, incidents, observations, gps] = await Promise.all([
+        get("/api/admin/election-situation/summary"),
+        get("/api/admin/election-situation/states"),
+        get("/api/admin/election-situation/critical?limit=1000"),
+        get(`${API.incidents}?${query}`),
+        get(`${API.observations}?${query}`),
+        get("/api/admin/election-situation/map-points?limit=2000")
+      ]);
+      const report = [];
+      const add = (section, fields) => report.push([section, ...fields]);
+      add("REPORT", ["Naija Poll Watch National Situation Report", "Period days", days, "Generated UTC", new Date().toISOString()]);
+      add("SUMMARY", ["Metric","Count"]);
+      const i=summary.incidents||{}, o=summary.observations||{};
+      [
+        ["Total incidents",i.total],["Total observations",o.total],
+        ["Incidents submitted",i.submitted],["Incidents under review",i.under_review],
+        ["Incidents verified",i.verified],["Incidents critical",i.critical],
+        ["Incidents high severity",i.high],["Observations submitted",o.submitted],
+        ["Observations under review",o.under_review],["Observations verified",o.verified],
+        ["Combined reports",summary.combinedTotal],["GPS-backed records",gps.count]
+      ].forEach(([name,value])=>add("SUMMARY",[name,value??0]));
+      add("STATE_COVERAGE",["State code","Total reports","Incidents","Observations","Serious","Awaiting review","Verified"]);
+      (states.states||[]).forEach(x=>add("STATE_COVERAGE",[x.state_code,x.total_reports,x.incidents,x.observations,x.serious_reports,x.awaiting_review,x.verified]));
+      add("HIGH_PRIORITY_ALERTS",["Reference","Severity","Title","State","LGA","Ward","Polling unit","Status","Created"]);
+      (critical.incidents||[]).forEach(x=>add("HIGH_PRIORITY_ALERTS",[x.incident_reference,x.severity,x.title,x.state_code,x.lga_code,x.ward_code,x.polling_unit_code,x.status,x.created_at]));
+      add("INCIDENT_REGISTER",["Reference","Type","Title","State","LGA","Ward","Polling unit","Severity","Status","Created"]);
+      (incidents.incidents||[]).forEach(x=>add("INCIDENT_REGISTER",[x.incident_reference,x.incident_type,x.title,x.state_code,x.lga_code,x.ward_code,x.polling_unit_code,x.severity,x.status,x.created_at]));
+      add("OBSERVATION_REGISTER",["Reference","Type","Title","State","LGA","Ward","Polling unit","Severity","Status","Observed"]);
+      (observations.observations||[]).forEach(x=>add("OBSERVATION_REGISTER",[x.observation_reference,x.observation_type,x.title,x.state_code,x.lga_code,x.ward_code,x.polling_unit_code,x.severity,x.status,x.observed_at]));
+      add("GPS_RECORDS",["Reference","Record type","State","LGA","Ward","Polling unit","Latitude","Longitude","Severity","Status","Recorded"]);
+      (gps.points||[]).forEach(x=>add("GPS_RECORDS",[x.reference,x.record_type,x.state_code,x.lga_code,x.ward_code,x.polling_unit_code,x.latitude,x.longitude,x.severity,x.status,x.recorded_at]));
+      const csv = "\uFEFF" + report.map(row => row.map(value => {
+        const safe = value == null ? "" : String(value);
+        return '"' + safe.replace(/"/g,'""') + '"';
+      }).join(",")).join("\r\n");
+      const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;
+      link.download="Naija-Poll-Watch-National-Situation-Report-"+days+"-days-"+new Date().toISOString().slice(0,10)+".csv";
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      message("National situation report CSV generated. It includes separate incident, observation, state coverage, alert and GPS sections.");
+    } catch(error) {
+      message(error.message||"Could not generate the national situation report.",true);
+    } finally {
+      button.disabled=false;
+      button.textContent="Download National Report CSV";
+    }
+  }
+
   async function loadMembers(page = 1) {
     state.memberPage = Math.max(1, Number(page) || 1);
     const messageBox = $("memberDirectoryMessage");
@@ -1334,6 +1391,7 @@
   $("refreshObserverReviews")?.addEventListener("click", loadObserverReviews);
   $("refreshCommandCentre")?.addEventListener("click", loadCommandCentre);
   $("refreshSituationRoom")?.addEventListener("click", loadSituationRoom);
+  $("downloadSituationReport")?.addEventListener("click", downloadSituationReport);
   $("observerReviewFilter")?.addEventListener("change", loadObserverReviews);
   $("filterAttendance").addEventListener("click", () => safeLoad("Attendance", () => loadAttendance(0)));
   $("filterIncidents").addEventListener("click", () => safeLoad("Incidents", () => loadIncidents(0)));
