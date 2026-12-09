@@ -7,7 +7,21 @@ const OBSERVATION_STATUSES = ['submitted','under_review','verified','rejected'];
 
 function registerEvidenceVerificationRoutes(app, { pool, authenticate, requireAdmin, getUserId }) {
   const router = express.Router();
-  router.use(authenticate, requireAdmin);
+  router.use(authenticate, async (req, res, next) => {
+    try {
+      const role = await pool.query(
+        'SELECT role FROM public.admin_roles WHERE user_id = $1 LIMIT 1',
+        [String(getUserId(req))]
+      );
+      if (!role.rowCount || role.rows[0].role !== 'super_admin') {
+        return res.status(403).json({ success:false, message:'Founder access required.' });
+      }
+      next();
+    } catch (error) {
+      console.error('Evidence verification authorization:', error.message);
+      res.status(500).json({success:false,message:'Unable to verify founder access.'});
+    }
+  });
 
   const ready = pool.query(`
     CREATE TABLE IF NOT EXISTS public.evidence_verification_audit (
