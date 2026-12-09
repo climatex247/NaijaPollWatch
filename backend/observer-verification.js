@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId }) {
   const member = express.Router();
   const founder = express.Router();
+  const publicVerification = express.Router();
 
   member.use(authenticate);
   founder.use(authenticate, async (req, res, next) => {
@@ -131,6 +132,41 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     } catch (error) {
       console.error('Submit observer application:', error.message);
       res.status(500).json({ success: false, message: 'Unable to submit observer application.' });
+    }
+  });
+
+  // Public credential lookup: only approved, active credentials are disclosed.
+  publicVerification.get('/credentials/:observerId', async (req, res) => {
+    try {
+      await ready;
+      const observerId = String(req.params.observerId || '').trim().toUpperCase();
+      if (!/^NPW-OBS-\\d{4}-[A-F0-9]{10}$/.test(observerId)) {
+        return res.status(400).json({ success: false, message: 'Enter a valid observer credential number.' });
+      }
+      const result = await pool.query(`
+        SELECT a.observer_id, a.reviewed_at AS issued_at,
+               p.full_name, p.state
+        FROM public.observer_applications a
+        JOIN public.member_profiles p ON p.user_id = a.user_id
+        WHERE a.observer_id = $1 AND a.status = 'approved'
+        LIMIT 1
+      `, [observerId]);
+      if (!result.rowCount) {
+        return res.status(404).json({
+          success: true,
+          verified: false,
+          message: 'No active observer credential was found. It may be invalid, rejected or suspended.'
+        });
+      }
+      res.json({
+        success: true,
+        verified: true,
+        credential: result.rows[0],
+        message: 'This observer credential is active in the Naija Poll Watch register.'
+      });
+    } catch (error) {
+      console.error('Public observer credential verification:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to verify this credential right now.' });
     }
   });
 
@@ -347,6 +383,7 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
   });
 
   app.use('/api/observer', member);
+  app.use('/api/observer-verification', publicVerification);
   app.use('/api/admin/observer-verification', founder);
 }
 
