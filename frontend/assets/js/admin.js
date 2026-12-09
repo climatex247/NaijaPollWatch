@@ -746,6 +746,13 @@
   }
   async function loadDeployment() {
     const data = await get(API.deployment);
+    let intelligence = null;
+    try {
+      intelligence = await get("/api/observers/admin/deployment-intelligence");
+    } catch (error) {
+      const target = $("deploymentRecommendationsContent");
+      if (target) target.textContent = error.message || "Deployment recommendations are unavailable.";
+    }
     const rows = extractRows(data, ["locations", "deployments", "summary"]);
 
     const totals = rows.reduce((sum, row) => {
@@ -771,6 +778,20 @@
       { label: "Completed", value: x => number(x.completed) },
       { label: "Cancelled", value: x => number(x.cancelled) }
     ], rows, "No observer deployment records found.");
+
+    if (intelligence) {
+      const recommendations = Array.isArray(intelligence.deploymentRecommendations)
+        ? intelligence.deploymentRecommendations : [];
+      table("deploymentRecommendationsContent", [
+        {label:"State",value:x=>x.state_code},
+        {label:"LGA",value:x=>x.lga_code},
+        {label:"Ward",value:x=>x.ward_code},
+        {label:"Polling Unit",value:x=>x.polling_unit_code},
+        {label:"Reports",value:x=>number(x.observation_count)},
+        {label:"Highest severity",value:x=>String(x.highest_reported_severity || "").toUpperCase()},
+        {label:"Recommendation",value:x=>x.recommendation}
+      ], recommendations, "No reported polling-unit locations currently need deployment prioritisation.");
+    }
 
     const overview = $("overviewDeployment");
     overview.replaceChildren();
