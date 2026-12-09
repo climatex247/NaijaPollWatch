@@ -148,6 +148,8 @@
     <p class="command-muted">Live operational view of submitted incidents, polling-unit observations and GPS-backed field reports across Nigeria. Unreviewed reports are not presented as verified facts.</p>
     <div class="command-filters">
       <button class="command-button" id="refreshSituationRoom" type="button">Refresh Situation Room</button>
+      <select id="situationReportDays" aria-label="Situation report period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select>
+      <button class="command-button secondary" id="downloadSituationReport" type="button">Download National Report CSV</button>
       <span id="situationRoomUpdated" class="command-muted" aria-live="polite">Not yet refreshed</span>
     </div>
     <div id="situationRoomMessage" class="command-message" aria-live="polite"></div>
