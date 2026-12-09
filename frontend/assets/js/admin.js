@@ -588,8 +588,27 @@
     loadAssignmentFormOptions();
     loadObserverAssignments().catch(error => { $("observerAssignmentsContent").textContent = error.message; });
   }
+  async function checkFounderAccess() {
+    const status = $("founderAccessStatus");
+    if (!status) return false;
+    status.textContent = "Checking signed-in account permissions…";
+    try {
+      const result = await get("/api/observer/founder-access");
+      if (result.founderAccess === true && result.role === "super_admin") {
+        status.textContent = "Founder access confirmed for this signed-in account.";
+        return true;
+      }
+      status.textContent = "Founder access is not assigned to this account. Observer approvals and member records remain restricted.";
+      return false;
+    } catch (error) {
+      status.textContent = error.message || "Could not verify founder access.";
+      return false;
+    }
+  }
+
   async function loadObserverReviews() {
     const box = $("observerReviewsContent");
+    if (!(await checkFounderAccess())) { box.textContent = "Founder permission is required to view observer applications."; return; }
     const filter = $("observerReviewFilter").value;
     box.textContent = "Loading observer applications…";
     try {
