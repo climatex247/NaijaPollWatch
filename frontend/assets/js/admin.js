@@ -1534,7 +1534,7 @@
           history.addEventListener("click", async () => {
             try {
               const result = await get("/api/admin/evidence-verification/" + encodeURIComponent(row.source_type) + "/" + encodeURIComponent(row.report_reference) + "/history");
-              const historyText = (result.history || []).map(item => date(item.created_at) + " — " + item.previous_status + " → " + item.new_status + " — " + (item.review_note || "No note") + " (reviewer " + item.reviewer_user_id + ")").join("\\n");
+              const historyText = (result.history || []).map(item => date(item.created_at) + " — " + item.previous_status + " → " + item.new_status + " — " + (item.review_note || "No note") + " (reviewer " + item.reviewer_user_id + ")").join("\n");
               messageBox.textContent = historyText || "No review history recorded.";
             } catch(error) { messageBox.textContent = error.message || "Could not load review history."; }
           });
