@@ -240,6 +240,20 @@
       ]);
       const i = summary.incidents || {};
       const o = summary.observations || {};
+      const activityByCode = new Map((states.states || []).map(row => [String(row.state_code).toUpperCase(), row]));
+      const allStates = (geography.states || []).map(state => {
+        const activity = activityByCode.get(String(state.code).toUpperCase()) || {};
+        return {
+          state: state.name || state.code,
+          code: state.code,
+          reports: Number(activity.total_reports || 0),
+          incidents: Number(activity.incidents || 0),
+          observations: Number(activity.observations || 0),
+          serious: Number(activity.serious_reports || 0),
+          awaiting: Number(activity.awaiting_review || 0),
+          verified: Number(activity.verified || 0)
+        };
+      }).sort((a,b) => a.state.localeCompare(b.state));
       const cards = [
         ["Incident reports", i.total],
         ["Polling-unit observations", o.total],
@@ -248,7 +262,8 @@
         ["Critical incidents", i.critical],
         ["High-priority incidents", i.high],
         ["GPS records", gps.count],
-        ["States & FCT covered", allStates.length],["States with reports", (states.states || []).length]
+        ["States & FCT covered", allStates.length],
+        ["States with reports", (states.states || []).length]
       ];
       const grid = $("situationRoomCards");
       grid.replaceChildren();
@@ -274,20 +289,6 @@
         {label:"Status",value:x=>x.status},
         {label:"Received",value:x=>x.created}
       ], alertRows, "No active high-priority or critical incident alerts.");
-      const activityByCode = new Map((states.states || []).map(row => [String(row.state_code).toUpperCase(), row]));
-      const allStates = (geography.states || []).map(state => {
-        const activity = activityByCode.get(String(state.code).toUpperCase()) || {};
-        return {
-          state: state.name || state.code,
-          code: state.code,
-          reports: Number(activity.total_reports || 0),
-          incidents: Number(activity.incidents || 0),
-          observations: Number(activity.observations || 0),
-          serious: Number(activity.serious_reports || 0),
-          awaiting: Number(activity.awaiting_review || 0),
-          verified: Number(activity.verified || 0)
-        };
-      }).sort((a,b) => a.state.localeCompare(b.state));
       const stateRows = allStates;
       table("situationRoomStates", [
         {label:"State / FCT",value:x=>x.state},
