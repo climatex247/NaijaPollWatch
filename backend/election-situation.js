@@ -3,11 +3,81 @@ const express = require('express');
 function registerElectionSituationRoutes(app, {
     pool,
     authenticate,
-    requireAdmin
+    requireAdmin,
+    getUserId
 }) {
     const router = express.Router();
 
     router.use(authenticate, requireAdmin);
+
+    // Founder/admin escalation register backed by the existing immutable audit log.
+    router.get('/escalations', async (req, res) => {
+        try {
+            const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+            const result = await pool.query(
+                `SELECT id, admin_id, action, target_type, target_id, details, created_at
+                 FROM admin_audit_log
+                 WHERE action = 'incident_escalated'
+                 ORDER BY created_at DESC
+                 LIMIT $1`,
+                [limit]
+            );
+            res.json({ success: true, escalations: result.rows });
+        } catch (error) {
+            console.error('Situation Room escalation register:', error.message);
+            res.status(500).json({ success: false, message: 'Unable to load escalation history.' });
+        }
+    });
+
+    router.post('/incidents/:reference/escalate', async (req, res) => {
+        try {
+            const reference = String(req.params.reference || '').trim().slice(0, 40);
+            const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 1500) : '';
+            if (!reference || !reason) {
+                return res.status(400).json({ success: false, message: 'An incident reference and escalation reason are required.' });
+            }
+            const incident = await pool.query(
+                `SELECT id, incident_reference, title, severity, status, state_code, lga_code,
+                        ward_code, polling_unit_code
+                 FROM election_incidents
+                 WHERE incident_reference = $1`,
+                [reference]
+            );
+            if (!incident.rowCount) {
+                return res.status(404).json({ success: false, message: 'Incident not found.' });
+            }
+            const item = incident.rows[0];
+            if (!['high', 'critical'].includes(item.severity)) {
+                return res.status(400).json({ success: false, message: 'Only high or critical incidents can be escalated from this alert centre.' });
+            }
+            const userId = getUserId(req);
+            const saved = await pool.query(
+                `INSERT INTO admin_audit_log
+                    (admin_id, action, target_type, target_id, details)
+                 VALUES ($1, 'incident_escalated', 'election_incident', $2, $3::jsonb)
+                 RETURNING id, created_at`,
+                [String(userId), String(item.id), JSON.stringify({
+                    incidentReference: item.incident_reference,
+                    title: item.title,
+                    severity: item.severity,
+                    status: item.status,
+                    stateCode: item.state_code,
+                    lgaCode: item.lga_code,
+                    wardCode: item.ward_code,
+                    pollingUnitCode: item.polling_unit_code,
+                    reason
+                })]
+            );
+            res.status(201).json({
+                success: true,
+                message: 'Escalation recorded in the administrative audit register.',
+                escalation: saved.rows[0]
+            });
+        } catch (error) {
+            console.error('Situation Room incident escalation:', error.message);
+            res.status(500).json({ success: false, message: 'Unable to record incident escalation.' });
+        }
+    });
 
     // NATIONAL SUMMARY
     router.get('/summary', async (req, res) => {
