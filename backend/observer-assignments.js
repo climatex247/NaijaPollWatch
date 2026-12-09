@@ -10,7 +10,27 @@ function registerObserverAssignmentRoutes(app, {
     const admin = express.Router();
     const observer = express.Router();
 
-    admin.use(authenticate, requireAdmin);
+    admin.use(authenticate, async (req, res, next) => {
+        try {
+            const role = await pool.query(
+                'SELECT role FROM public.admin_roles WHERE user_id = $1 LIMIT 1',
+                [String(getUserId(req))]
+            );
+            if (!role.rowCount || role.rows[0].role !== 'super_admin') {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Founder access required for national observer deployment management.'
+                });
+            }
+            next();
+        } catch (error) {
+            console.error('Observer deployment founder authorization:', error.message);
+            res.status(500).json({
+                success: false,
+                message: 'Unable to verify founder access.'
+            });
+        }
+    });
     observer.use(authenticate);
 
     // ADMIN: CREATE AN OBSERVER ASSIGNMENT
