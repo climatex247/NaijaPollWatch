@@ -231,12 +231,13 @@
     const messageBox = $("situationRoomMessage");
     messageBox.textContent = "Loading national situation data…";
     try {
-      const [summary, critical, states, gps, geography] = await Promise.all([
+      const [summary, critical, states, gps, geography, escalationData] = await Promise.all([
         get("/api/admin/election-situation/summary"),
         get("/api/admin/election-situation/critical?limit=100"),
         get("/api/admin/election-situation/states"),
         get("/api/admin/election-situation/map-points?limit=500"),
-        get("/api/geo/states")
+        get("/api/geo/states"),
+        get("/api/admin/election-situation/escalations?limit=50")
       ]);
       const i = summary.incidents || {};
       const o = summary.observations || {};
@@ -288,7 +289,41 @@
         {label:"State / LGA / Ward / PU",value:x=>x.location},
         {label:"Status",value:x=>x.status},
         {label:"Received",value:x=>x.created}
-      ], alertRows, "No active high-priority or critical incident alerts.");
+      ], alertRows, "No active high-priority or critical incident alerts.", (alert, actions) => {
+        const escalate = make("button", "Escalate", "command-button");
+        escalate.type = "button";
+        escalate.addEventListener("click", async () => {
+          const reason = window.prompt("Why does this incident need escalation? Include the action required:");
+          if (reason === null) return;
+          if (!reason.trim()) return message("An escalation reason is required.", true);
+          escalate.disabled = true;
+          try {
+            await post("/api/admin/election-situation/incidents/" + encodeURIComponent(alert.reference) + "/escalate", { reason: reason.trim() });
+            message("Incident escalation recorded in the audit register.");
+            await loadSituationRoom();
+          } catch (error) {
+            message(error.message || "Could not escalate incident.", true);
+            escalate.disabled = false;
+          }
+        });
+        actions.appendChild(escalate);
+      });
+      const escalationRows = (escalationData.escalations || []).map(row => ({
+        date: date(row.created_at),
+        incident: row.details?.incidentReference || row.target_id,
+        severity: row.details?.severity,
+        location: [row.details?.stateCode,row.details?.lgaCode,row.details?.wardCode,row.details?.pollingUnitCode].filter(Boolean).join(" / "),
+        reason: row.details?.reason,
+        administrator: row.admin_id
+      }));
+      table("situationRoomEscalations", [
+        {label:"Date",value:x=>x.date},
+        {label:"Incident",value:x=>x.incident},
+        {label:"Priority",value:x=>String(x.severity || "").toUpperCase()},
+        {label:"Location",value:x=>x.location},
+        {label:"Escalation reason",value:x=>x.reason},
+        {label:"Administrator",value:x=>x.administrator}
+      ], escalationRows, "No incident escalations have been recorded.");
       const stateRows = allStates;
       table("situationRoomStates", [
         {label:"State / FCT",value:x=>x.state},
