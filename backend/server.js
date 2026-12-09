@@ -242,6 +242,14 @@ async function startServer() {
     const createMessagingRouter = require('./messaging');
     app.use('/api/messages', createMessagingRouter(pool, authenticate, getUserId));
 
+    // Member records and notifications were implemented but not mounted.
+    const createMemberRecordsRouter = require('./member-records');
+    app.use('/api/member-records', createMemberRecordsRouter(pool, authenticate, getUserId));
+
+    const createNotificationsRouter = require('./notifications');
+    app.use('/api/notifications', createNotificationsRouter(pool, authenticate, getUserId));
+
+
     const registerReferralRoutes = require('./referral-routes');
     registerReferralRoutes(app, {
         pool,
