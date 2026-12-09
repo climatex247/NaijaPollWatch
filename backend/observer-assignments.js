@@ -53,11 +53,13 @@ function registerObserverAssignmentRoutes(app, {
                 !observerUserId ||
                 !stateCode ||
                 !lgaCode ||
+                !wardCode ||
+                !pollingUnitCode ||
                 !assignmentTitle
             ) {
                 return res.status(400).json({
                     success: false,
-                    message: 'Observer, state, LGA and assignment title are required.'
+                    message: 'Observer, state, LGA, ward, polling unit and assignment title are required.'
                 });
             }
 
@@ -80,7 +82,7 @@ function registerObserverAssignmentRoutes(app, {
             }
 
             const verifiedObserver = await pool.query(`
-                SELECT a.observer_id
+                SELECT a.observer_id, p.state_code, p.lga_code, p.ward_code, p.polling_unit_code
                 FROM public.observer_applications a
                 JOIN public.member_profiles p ON p.user_id = a.user_id
                 WHERE a.user_id = $1
@@ -93,6 +95,29 @@ function registerObserverAssignmentRoutes(app, {
                 return res.status(403).json({
                     success: false,
                     message: 'Only members approved in Founder Observer Verification can receive observer assignments.'
+                });
+            }
+
+            const observerProfile = verifiedObserver.rows[0];
+            if (
+                observerProfile.state_code !== String(stateCode) ||
+                observerProfile.lga_code !== String(lgaCode) ||
+                observerProfile.ward_code !== String(wardCode) ||
+                observerProfile.polling_unit_code !== String(pollingUnitCode)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Assignment polling unit must match the approved observer’s registered location.'
+                });
+            }
+
+            if (
+                (scheduledStart && !Number.isFinite(Date.parse(scheduledStart))) ||
+                (scheduledEnd && !Number.isFinite(Date.parse(scheduledEnd)))
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Assignment schedule must contain valid dates.'
                 });
             }
 
