@@ -835,12 +835,40 @@
 
           dialog.appendChild(make("h3", "Evidence"));
 
-          const evidence = incidentDetails.evidence || [];
-          const evidenceBox = document.createElement("pre");
-          evidenceBox.style.whiteSpace = "pre-wrap";
-          evidenceBox.style.overflowWrap = "anywhere";
-          evidenceBox.textContent = JSON.stringify(evidence, null, 2);
-          dialog.appendChild(evidenceBox);
+          const evidence = Array.isArray(incidentDetails.evidence) ? incidentDetails.evidence : [];
+          if (!evidence.length) {
+            dialog.appendChild(make("p", "No evidence items were attached to this incident."));
+          } else {
+            const evidenceList = document.createElement("ul");
+            evidence.forEach((entry, index) => {
+              const item = entry && typeof entry === "object" ? entry : { url: String(entry || "") };
+              const li = document.createElement("li");
+              const heading = document.createElement("strong");
+              heading.textContent = item.filename || ("Evidence item " + (index + 1));
+              li.appendChild(heading);
+              if (item.mimeType) li.appendChild(document.createTextNode(" · " + item.mimeType));
+              if (item.description) {
+                const description = document.createElement("p");
+                description.textContent = item.description;
+                li.appendChild(description);
+              }
+              if (typeof item.url === "string" && /^https:\/\//i.test(item.url)) {
+                try {
+                  const safeUrl = new URL(item.url);
+                  if (safeUrl.protocol === "https:") {
+                    const link = document.createElement("a");
+                    link.href = safeUrl.href;
+                    link.target = "_blank";
+                    link.rel = "noopener noreferrer";
+                    link.textContent = "Open submitted evidence";
+                    li.appendChild(link);
+                  }
+                } catch (_) { /* Invalid evidence URLs remain unlinked. */ }
+              }
+              evidenceList.appendChild(li);
+            });
+            dialog.appendChild(evidenceList);
+          }
 
           dialog.appendChild(make("h3", "Update History"));
 
