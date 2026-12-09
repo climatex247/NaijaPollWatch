@@ -295,7 +295,8 @@ const registerElectionSituationRoutes = require('./election-situation');
 registerElectionSituationRoutes(app, {
     pool,
     authenticate,
-    requireAdmin
+    requireAdmin,
+    getUserId
 });
 
 const registerElectionObservationRoutes = require('./election-observations');
