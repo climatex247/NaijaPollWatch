@@ -41,6 +41,30 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     ON public.observer_applications(status, submitted_at DESC)
   `));
 
+  // Authenticated self-check: reveals only the signed-in account's own admin role.
+  // This lets the founder confirm access without exposing another member's account ID.
+  member.get('/founder-access', async (req, res) => {
+    try {
+      const userId = String(getUserId(req));
+      const result = await pool.query(
+        'SELECT role FROM public.admin_roles WHERE user_id = $1 LIMIT 1',
+        [userId]
+      );
+      const role = result.rows[0]?.role || null;
+      res.json({
+        success: true,
+        founderAccess: role === 'super_admin',
+        role: role || 'member'
+      });
+    } catch (error) {
+      console.error('Founder access self-check:', error.message);
+      res.status(500).json({
+        success: false,
+        message: 'Unable to check this account’s access.'
+      });
+    }
+  });
+
   member.post('/applications', async (req, res) => {
     try {
       await ready;
