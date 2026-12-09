@@ -189,7 +189,8 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
       const result = await pool.query(`
         SELECT a.user_id, a.observer_id, a.reviewed_at,
                p.membership_id, p.full_name, p.phone,
-               p.state, p.lga, p.ward, p.polling_unit
+               p.state, p.lga, p.ward, p.polling_unit,
+               p.state_code, p.lga_code, p.ward_code, p.polling_unit_code
         FROM public.observer_applications a
         JOIN public.member_profiles p ON p.user_id = a.user_id
         WHERE a.status = 'approved' AND a.observer_id IS NOT NULL
