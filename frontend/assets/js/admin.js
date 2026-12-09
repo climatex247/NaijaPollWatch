@@ -502,7 +502,12 @@
           observer.observer_id,
           location
         ].filter(Boolean).join(" — ");
-        memberSelect.appendChild(new Option(label, observer.user_id));
+        const option = new Option(label, observer.user_id);
+        option.dataset.stateCode = observer.state_code || "";
+        option.dataset.lgaCode = observer.lga_code || "";
+        option.dataset.wardCode = observer.ward_code || "";
+        option.dataset.pollingUnitCode = observer.polling_unit_code || "";
+        memberSelect.appendChild(option);
       });
       if (!observers.length) {
         memberSelect.replaceChildren(new Option("No approved observers available", ""));
@@ -523,6 +528,37 @@
     if (!stateCode) return;
     const data = await get("/api/geo/lgas?stateCode=" + encodeURIComponent(stateCode));
     (data.lgas || []).forEach(lga => select.appendChild(new Option(lga.name, lga.code)));
+    select.disabled = false;
+    $("assignmentWard").replaceChildren(new Option("Select ward", ""));
+    $("assignmentWard").disabled = true;
+    $("assignmentPollingUnit").replaceChildren(new Option("Select polling unit", ""));
+    $("assignmentPollingUnit").disabled = true;
+  }
+
+  async function loadAssignmentWards() {
+    const stateCode = $("assignmentState").value;
+    const lgaCode = $("assignmentLga").value;
+    const select = $("assignmentWard");
+    select.replaceChildren(new Option("Select ward", ""));
+    select.disabled = true;
+    $("assignmentPollingUnit").replaceChildren(new Option("Select polling unit", ""));
+    $("assignmentPollingUnit").disabled = true;
+    if (!stateCode || !lgaCode) return;
+    const data = await get("/api/geo/wards?stateCode=" + encodeURIComponent(stateCode) + "&lgaCode=" + encodeURIComponent(lgaCode));
+    (data.wards || []).forEach(ward => select.appendChild(new Option(ward.name, ward.code)));
+    select.disabled = false;
+  }
+
+  async function loadAssignmentPollingUnits() {
+    const stateCode = $("assignmentState").value;
+    const lgaCode = $("assignmentLga").value;
+    const wardCode = $("assignmentWard").value;
+    const select = $("assignmentPollingUnit");
+    select.replaceChildren(new Option("Select polling unit", ""));
+    select.disabled = true;
+    if (!stateCode || !lgaCode || !wardCode) return;
+    const data = await get("/api/geo/polling-units?stateCode=" + encodeURIComponent(stateCode) + "&lgaCode=" + encodeURIComponent(lgaCode) + "&wardCode=" + encodeURIComponent(wardCode));
+    (data.pollingUnits || []).forEach(unit => select.appendChild(new Option(unit.name + (unit.code ? " (" + unit.code + ")" : ""), unit.code)));
     select.disabled = false;
   }
 
@@ -559,6 +595,19 @@
 
   function initializeObserverManagement() {
     $("assignmentState")?.addEventListener("change", () => loadAssignmentLgas().catch(error => $("assignmentMessage").textContent = error.message));
+    $("assignmentLga")?.addEventListener("change", () => loadAssignmentWards().catch(error => $("assignmentMessage").textContent = error.message));
+    $("assignmentWard")?.addEventListener("change", () => loadAssignmentPollingUnits().catch(error => $("assignmentMessage").textContent = error.message));
+    $("assignmentObserver")?.addEventListener("change", async () => {
+      const option = $("assignmentObserver").selectedOptions[0];
+      if (!option?.dataset.stateCode) return;
+      $("assignmentState").value = option.dataset.stateCode;
+      await loadAssignmentLgas();
+      $("assignmentLga").value = option.dataset.lgaCode;
+      await loadAssignmentWards();
+      $("assignmentWard").value = option.dataset.wardCode;
+      await loadAssignmentPollingUnits();
+      $("assignmentPollingUnit").value = option.dataset.pollingUnitCode;
+    });
     $("observerAssignmentForm")?.addEventListener("submit", async event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -570,6 +619,8 @@
         assignmentTitle: $("assignmentTitle").value.trim(),
         stateCode: $("assignmentState").value,
         lgaCode: $("assignmentLga").value,
+        wardCode: $("assignmentWard").value,
+        pollingUnitCode: $("assignmentPollingUnit").value,
         electionName: $("assignmentElection").value.trim() || null,
         scheduledStart: start ? new Date(start).toISOString() : null,
         scheduledEnd: end ? new Date(end).toISOString() : null,
@@ -582,6 +633,10 @@
         form.reset();
         $("assignmentLga").replaceChildren(new Option("Select LGA", ""));
         $("assignmentLga").disabled = true;
+        $("assignmentWard").replaceChildren(new Option("Select ward", ""));
+        $("assignmentWard").disabled = true;
+        $("assignmentPollingUnit").replaceChildren(new Option("Select polling unit", ""));
+        $("assignmentPollingUnit").disabled = true;
         await Promise.all([loadObserverAssignments(), loadDeployment()]);
       } catch (error) { $("assignmentMessage").textContent = error.message || "Could not create assignment."; }
     });
