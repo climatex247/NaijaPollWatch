@@ -234,9 +234,10 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     const allowed = ['under_review','needs_information','approved','rejected','suspended'];
     if (!allowed.includes(status)) return res.status(400).json({ success: false, message: 'Invalid review decision.' });
     if (typeof reviewNote === 'string' && reviewNote.length > 2000) return res.status(400).json({ success: false, message: 'Review note is too long.' });
-    const client = await pool.connect();
+    let client;
     try {
       await ready;
+      client = await pool.connect();
       await client.query('BEGIN');
       const current = await client.query(
         'SELECT id, user_id, status, observer_id FROM public.observer_applications WHERE id = $1 FOR UPDATE',
@@ -247,6 +248,19 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
         return res.status(404).json({ success: false, message: 'Application not found.' });
       }
       const appRow = current.rows[0];
+      if (status === 'approved') {
+        const account = await client.query(
+          'SELECT "emailVerified" FROM neon_auth."user" WHERE id::text = $1 LIMIT 1',
+          [appRow.user_id]
+        );
+        if (!account.rowCount || account.rows[0].emailVerified !== true) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            success: false,
+            message: 'This applicant must verify their email before observer approval.'
+          });
+        }
+      }
       if (appRow.status === 'approved' && status !== 'suspended') {
         await client.query('ROLLBACK');
         return res.status(409).json({ success: false, message: 'Approved observer status cannot be changed through this action.' });
@@ -265,11 +279,11 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
       await client.query('COMMIT');
       res.json({ success: true, message: status === 'approved' ? 'Observer approved and identification number issued.' : 'Application review saved.', application: updated.rows[0] });
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
+      if (client) await client.query('ROLLBACK').catch(() => {});
       console.error('Review observer application:', error.message);
       res.status(500).json({ success: false, message: 'Unable to save observer decision.' });
     } finally {
-      client.release();
+      if (client) client.release();
     }
   });
 
