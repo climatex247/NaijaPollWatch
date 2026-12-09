@@ -116,7 +116,7 @@
     if (!id) return;
 
     try {
-      await window.NPW_API.post(
+      await window.NPW_API.patch(
         `/api/notifications/${encodeURIComponent(id)}/read`,
         {}
       );
@@ -135,7 +135,7 @@
     markAllButton.disabled = true;
 
     try {
-      await window.NPW_API.post('/api/notifications/read-all', {});
+      await window.NPW_API.patch('/api/notifications/read-all', {});
       notifications = notifications.map((item) => ({
         ...item,
         read: true,
