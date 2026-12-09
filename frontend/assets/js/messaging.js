@@ -1,127 +1,22 @@
 (() => {
-  const $ = id => document.getElementById(id);
-
-  let activeConversation = null;
-  let conversations = [];
-
-  function element(tag, text, className) {
-    const node = document.createElement(tag);
-    node.textContent = text || '';
-    if (className) node.className = className;
-    return node;
-  }
-
-  async function loadConversations() {
-    try {
-      const data = await NPW_API.get('/api/messages/conversations');
-      conversations = data.conversations || [];
-
-      const list = $('conversationList');
-      list.replaceChildren();
-
-      if (!conversations.length) {
-        list.textContent = 'No conversations yet.';
-        return;
-      }
-
-      conversations.forEach(conversation => {
-        const item = element(
-          'div',
-          conversation.last_message || 'Conversation started',
-          'conversation'
-        );
-
-        if (conversation.id === activeConversation) {
-          item.classList.add('active');
-        }
-
-        item.addEventListener('click', () => {
-          openConversation(conversation.id);
-        });
-
-        list.appendChild(item);
-      });
-    } catch (error) {
-      $('conversationList').textContent = error.message;
-    }
-  }
-
-  async function openConversation(id) {
-    activeConversation = id;
-    $('chatTitle').textContent = 'Conversation';
-    $('chatMessages').replaceChildren();
-
-    await loadConversations();
-
-    try {
-      const data = await NPW_API.get(
-        `/api/messages/conversations/${encodeURIComponent(id)}/messages`
-      );
-
-      const box = $('chatMessages');
-      box.replaceChildren();
-
-      (data.messages || []).forEach(message => {
-        const mine = message.sender_id === window.NPW_CURRENT_USER_ID;
-        const bubble = element(
-          'div',
-          message.body,
-          mine ? 'bubble mine' : 'bubble'
-        );
-        box.appendChild(bubble);
-      });
-
-      box.scrollTop = box.scrollHeight;
-    } catch (error) {
-      $('messageStatus').textContent = error.message;
-    }
-  }
-
-  $('newConversation').addEventListener('submit', async event => {
-    event.preventDefault();
-
-    const participantId = $('participantId').value.trim();
-    if (!participantId) return;
-
-    try {
-      const data = await NPW_API.post(
-        '/api/messages/conversations',
-        { participantId }
-      );
-
-      $('participantId').value = '';
-      await loadConversations();
-      await openConversation(data.conversationId);
-    } catch (error) {
-      $('messageStatus').textContent = error.message;
-    }
-  });
-
-  $('messageForm').addEventListener('submit', async event => {
-    event.preventDefault();
-
-    if (!activeConversation) {
-      $('messageStatus').textContent = 'Select a conversation first.';
-      return;
-    }
-
-    const input = $('messageInput');
-    const body = input.value.trim();
-    if (!body) return;
-
-    try {
-      await NPW_API.post(
-        `/api/messages/conversations/${encodeURIComponent(activeConversation)}/messages`,
-        { body }
-      );
-
-      input.value = '';
-      $('messageStatus').textContent = '';
-      await openConversation(activeConversation);
-    } catch (error) {
-      $('messageStatus').textContent = error.message;
-    }
-  });
-
-  loadConversations();
+'use strict';
+const $=id=>document.getElementById(id);
+let activeConversation=null, conversations=[], currentUserId=null;
+const node=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text||'';if(cls)n.className=cls;return n;};
+function status(msg){$('messageStatus').textContent=msg||'';}
+function switchTab(tab){['chats','friends','requests','find'].forEach(t=>{$(t+'Panel').hidden=t!==tab;document.querySelector('[data-tab="'+t+'"]').classList.toggle('active',t===tab);});if(tab==='friends'||tab==='requests')loadFriends();}
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+async function loadConversations(){
+ try{const d=await NPW_API.get('/api/messages/conversations');conversations=d.conversations||[];currentUserId=d.currentUserId||currentUserId;const list=$('conversationList');list.replaceChildren();if(!conversations.length){list.textContent='No conversations yet. Find a member and send a friend request to connect.';return;}
+ conversations.forEach(c=>{const item=node('button',(c.other_member_name||'Member')+' · '+(c.last_message||'Conversation started'),'conversation');item.type='button';if(c.id===activeConversation)item.classList.add('active');item.addEventListener('click',()=>openConversation(c.id,c.other_member_name));list.append(item);});
+ }catch(e){$('conversationList').textContent=e.message;}
+}
+async function openConversation(id,name){activeConversation=id;$('chatTitle').textContent=name||'Conversation';$('chatMessages').replaceChildren();await loadConversations();try{const d=await NPW_API.get('/api/messages/conversations/'+encodeURIComponent(id)+'/messages');const box=$('chatMessages');box.replaceChildren();(d.messages||[]).forEach(m=>box.append(node('div',m.body,m.sender_id===currentUserId?'bubble mine':'bubble')));box.scrollTop=box.scrollHeight;}catch(e){status(e.message);}}
+$('messageForm').addEventListener('submit',async e=>{e.preventDefault();if(!activeConversation){status('Select a conversation first.');return;}const input=$('messageInput'),body=input.value.trim();if(!body)return;try{await NPW_API.post('/api/messages/conversations/'+encodeURIComponent(activeConversation)+'/messages',{body});input.value='';status('Message sent.');await openConversation(activeConversation,$('chatTitle').textContent);}catch(err){status(err.message);}});
+async function loadFriends(){try{const d=await NPW_API.get('/api/messages/friends');const f=$('friendsList');f.replaceChildren();if(!d.friends.length)f.textContent='Your friends list is empty. Use Find members to connect.';d.friends.forEach(m=>{const row=node('div','', 'member-row');row.append(node('strong',m.full_name),node('p',(m.membership_id||'')+' · '+[m.state,m.lga].filter(Boolean).join(', ')));const b=node('button','Message');b.type='button';b.addEventListener('click',async()=>{try{const x=await NPW_API.post('/api/messages/conversations',{participantId:m.user_id});await loadConversations();switchTab('chats');await openConversation(x.conversationId,m.full_name);}catch(e){status(e.message);}});row.append(b);f.append(row);});
+ const incoming=$('incomingRequests'),outgoing=$('outgoingRequests');incoming.replaceChildren();outgoing.replaceChildren();if(!d.incoming.length)incoming.textContent='No incoming requests.';d.incoming.forEach(r=>{const row=node('div',r.full_name+' · '+r.membership_id,'member-row');['accept','decline'].forEach(action=>{const b=node('button',action==='accept'?'Accept':'Decline');b.type='button';b.addEventListener('click',async()=>{try{await NPW_API.patch('/api/messages/friends/requests/'+r.id,{action});await loadFriends();}catch(e){status(e.message);}});row.append(b);});incoming.append(row);});
+ if(!d.outgoing.length)outgoing.textContent='No sent requests.';d.outgoing.forEach(r=>{const row=node('div',r.full_name+' · '+r.membership_id,'member-row'),b=node('button','Cancel request');b.type='button';b.addEventListener('click',async()=>{try{await NPW_API.patch('/api/messages/friends/requests/'+r.id,{action:'cancel'});await loadFriends();}catch(e){status(e.message);}});row.append(b);outgoing.append(row);});
+ }catch(e){$('friendsList').textContent=e.message;}}
+$('memberSearch').addEventListener('submit',async e=>{e.preventDefault();const q=$('memberQuery').value.trim();if(q.length<2)return;const box=$('memberResults');box.textContent='Searching…';try{const d=await NPW_API.get('/api/messages/members/search?q='+encodeURIComponent(q));box.replaceChildren();if(!d.members.length){box.textContent='No matching members found.';return;}d.members.forEach(m=>{const row=node('div','', 'member-row');row.append(node('strong',m.full_name),node('p',(m.membership_id||'')+' · '+[m.state,m.lga].filter(Boolean).join(', ')));const b=node('button','Send friend request');b.type='button';b.addEventListener('click',async()=>{b.disabled=true;try{const x=await NPW_API.post('/api/messages/friends/requests',{recipientId:m.user_id});b.textContent=x.message||'Request sent';}catch(err){b.disabled=false;status(err.message);}});row.append(b);box.append(row);});}catch(err){box.textContent=err.message;}});
+if(!window.NPW_API){status('API client unavailable.');return;}loadConversations();switchTab('chats');
 })();
