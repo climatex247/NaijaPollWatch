@@ -28,6 +28,16 @@ button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line
 <button id="historyToggle" type="button">View application history</button>
 <div id="applicationHistory" class="status" hidden aria-live="polite"></div>
 </section>
+<section class="panel" id="identityDocumentPanel" hidden>
+<h2>Identity document</h2>
+<p class="muted">Upload one clear JPG, PNG, WebP or PDF file, maximum 8 MB. Your document is private and can only be opened by authorised founder reviewers.</p>
+<form id="identityDocumentForm">
+<label for="identityDocument">Choose identity document</label>
+<input id="identityDocument" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" required>
+<button id="identityDocumentSubmit" type="submit">Upload identity document</button>
+</form>
+<div id="identityDocumentMessage" role="status" aria-live="polite"></div>
+</section>
 <section class="panel">
 <h2>Apply to become an observer</h2>
 <p class="muted">Complete your member profile and verify your email before applying. Provide a short explanation of your interest and relevant election-monitoring experience. Do not include passwords or sensitive identity numbers.</p>
@@ -70,6 +80,7 @@ button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line
      const data=await window.NPW_API.get('/api/observer/applications/me');
      const app=data.application;
      friendlyStatus(app);
+     document.getElementById('identityDocumentPanel').hidden=!(app&&['pending','under_review','needs_information'].includes(app.status));
      if(app&&['pending','under_review','needs_information','approved'].includes(app.status)){
        submit.disabled=true;
        submit.textContent=app.status==='approved'?'Already approved':'Application already submitted';
@@ -88,6 +99,29 @@ button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line
      const result=await window.NPW_API.post('/api/observer/applications',{applicationNote:note.value.trim()});
      showMessage(result.message||'Application submitted.','success');await loadStatus();
    }catch(error){showMessage(error.message||'Could not submit application.','error');submit.disabled=false;}
+ });
+ document.getElementById('identityDocumentForm').addEventListener('submit',async function(event){
+   event.preventDefault();
+   const input=document.getElementById('identityDocument');
+   const button=document.getElementById('identityDocumentSubmit');
+   const output=document.getElementById('identityDocumentMessage');
+   if(!input.files||!input.files[0]){output.textContent='Choose a document first.';return;}
+   button.disabled=true;output.textContent='Uploading securely…';
+   try{
+     let token=sessionStorage.getItem('NPW_AUTH_TOKEN')||localStorage.getItem('NPW_AUTH_TOKEN')||'';
+     if(typeof window.NPW_GET_JWT==='function'){
+       const fresh=await window.NPW_GET_JWT();
+       if(fresh&&fresh.split('.').length===3)token=fresh;
+     }
+     const headers={};if(token)headers.Authorization='Bearer '+token;
+     const body=new FormData();body.append('identityDocument',input.files[0]);
+     const response=await fetch('/api/observer/applications/me/document',{method:'POST',headers,body,credentials:'include',cache:'no-store'});
+     const data=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(data.message||'Document upload failed.');
+     output.textContent=data.message||'Identity document uploaded successfully.';
+     input.value='';
+   }catch(error){output.textContent=error.message||'Unable to upload document.';}
+   finally{button.disabled=false;}
  });
  document.getElementById('historyToggle').addEventListener('click',async function(){
    const box=document.getElementById('applicationHistory');
