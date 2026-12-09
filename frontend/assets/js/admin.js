@@ -1427,13 +1427,104 @@
     });
   }
 
+
+  const evidenceState = { offset: 0, limit: 50 };
+  async function loadEvidenceQueue() {
+    const box = $("evidenceQueueContent");
+    const messageBox = $("evidenceQueueMessage");
+    if (!box || !messageBox) return;
+    messageBox.textContent = "Loading evidence reports…";
+    box.replaceChildren();
+    const params = new URLSearchParams({
+      source: $("evidenceSource").value,
+      status: $("evidenceStatus").value,
+      stateCode: $("evidenceStateCode").value.trim(),
+      limit: String(evidenceState.limit),
+      offset: String(evidenceState.offset)
+    });
+    try {
+      const data = await get("/api/admin/evidence-verification/queue?" + params.toString());
+      const rows = data.reports || [];
+      if (!rows.length) {
+        box.appendChild(make("p", "No reports match these filters.", "command-muted"));
+      } else {
+        const tableNode = document.createElement("table");
+        tableNode.className = "command-table";
+        const head = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        ["Type","Reference","Submitted by","Category / title","Location","Reported time","GPS","Evidence","Duplicate signal","Status","Review"].forEach(label => headRow.appendChild(make("th", label)));
+        head.appendChild(headRow); tableNode.appendChild(head);
+        const body = document.createElement("tbody");
+        rows.forEach(row => {
+          const tr = document.createElement("tr");
+          const location = [row.state_code,row.lga_code,row.ward_code,row.polling_unit_code].filter(Boolean).join(" / ");
+          const values = [
+            row.source_type, row.report_reference, row.reporter_user_id,
+            (row.report_type || "") + " — " + (row.title || ""),
+            location || "Not provided", date(row.report_time),
+            row.gps_missing ? "Missing" : Number(row.latitude).toFixed(5) + ", " + Number(row.longitude).toFixed(5),
+            number(row.evidence_count), number(row.duplicate_count), row.status
+          ];
+          values.forEach(value => tr.appendChild(make("td", value)));
+          const actionCell = document.createElement("td");
+          const note = document.createElement("textarea");
+          note.maxLength = 2000;
+          note.placeholder = "Review note / reason";
+          note.setAttribute("aria-label", "Review note for " + row.report_reference);
+          const decision = document.createElement("select");
+          const allowed = row.source_type === "incident"
+            ? [["under_review","Under review"],["verified","Verified"],["rejected","Rejected"],["resolved","Resolved"]]
+            : [["under_review","Under review"],["verified","Verified"],["rejected","Rejected"]];
+          allowed.forEach(([value,label]) => decision.appendChild(new Option(label,value)));
+          decision.value = row.status === "submitted" ? "under_review" : (allowed.some(x=>x[0]===row.status) ? row.status : "under_review");
+          const save = make("button","Save review","command-button");
+          save.type = "button";
+          save.addEventListener("click", async () => {
+            if (decision.value === "rejected" && !note.value.trim()) {
+              messageBox.textContent = "Enter a reason before rejecting a report.";
+              return;
+            }
+            save.disabled = true;
+            try {
+              await patch("/api/admin/evidence-verification/" + encodeURIComponent(row.source_type) + "/" + encodeURIComponent(row.report_reference) + "/review", {status:decision.value,reviewNote:note.value.trim()});
+              messageBox.textContent = "Review saved for " + row.report_reference + ".";
+              await loadEvidenceQueue();
+            } catch(error) {
+              messageBox.textContent = error.message || "Could not save review.";
+              save.disabled = false;
+            }
+          });
+          const history = make("button","View history","command-button secondary");
+          history.type = "button";
+          history.addEventListener("click", async () => {
+            try {
+              const result = await get("/api/admin/evidence-verification/" + encodeURIComponent(row.source_type) + "/" + encodeURIComponent(row.report_reference) + "/history");
+              const historyText = (result.history || []).map(item => date(item.created_at) + " — " + item.previous_status + " → " + item.new_status + " — " + (item.review_note || "No note") + " (reviewer " + item.reviewer_user_id + ")").join("\\n");
+              messageBox.textContent = historyText || "No review history recorded.";
+            } catch(error) { messageBox.textContent = error.message || "Could not load review history."; }
+          });
+          actionCell.append(note,decision,save,history);
+          tr.appendChild(actionCell);
+          body.appendChild(tr);
+        });
+        tableNode.appendChild(body); box.appendChild(tableNode);
+      }
+      $("evidencePageLabel").textContent = "Page " + (Math.floor(evidenceState.offset / evidenceState.limit) + 1);
+      $("evidencePrevious").disabled = evidenceState.offset <= 0;
+      $("evidenceNext").disabled = rows.length < evidenceState.limit;
+      messageBox.textContent = "Loaded " + rows.length + " reports. Duplicate and GPS flags are review aids, not proof of misconduct or authenticity.";
+    } catch(error) {
+      messageBox.textContent = error.message || "Unable to load evidence verification queue.";
+    }
+  }
+
   function selectTab(selected) {
     document.querySelectorAll("[data-tab]").forEach(button => {
       button.setAttribute("aria-selected", String(button.dataset.tab === selected));
     });
 
     [
-      "overview", "commandCentre", "situationRoom", "map", "members", "deployment", "observerReviews", "attendance", "incidents",
+      "overview", "commandCentre", "situationRoom", "map", "members", "deployment", "observerReviews", "evidenceVerification", "attendance", "incidents",
       "observations", "trends", "reports", "feedback", "rewards"
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
@@ -1441,7 +1532,7 @@
   }
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "members") loadMembers(1); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); if (button.dataset.tab === "situationRoom") loadSituationRoom(); });
+    button.addEventListener("click", () => { selectTab(button.dataset.tab); if (button.dataset.tab === "members") loadMembers(1); if (button.dataset.tab === "observerReviews") loadObserverReviews(); if (button.dataset.tab === "evidenceVerification") loadEvidenceQueue(); if (button.dataset.tab === "commandCentre") loadCommandCentre(); if (button.dataset.tab === "situationRoom") loadSituationRoom(); });
   });
 
   $("refreshAdmin").addEventListener("click", refresh);
@@ -1451,6 +1542,13 @@
   $("membersNext")?.addEventListener("click", () => loadMembers((state.memberPage || 1) + 1));
   $("memberSearch")?.addEventListener("keydown", event => { if (event.key === "Enter") loadMembers(1); });
   $("memberCategory")?.addEventListener("change", () => loadMembers(1));
+
+  $("refreshEvidenceQueue")?.addEventListener("click", () => { evidenceState.offset = 0; loadEvidenceQueue(); });
+  $("evidenceSource")?.addEventListener("change", () => { evidenceState.offset = 0; loadEvidenceQueue(); });
+  $("evidenceStatus")?.addEventListener("change", () => { evidenceState.offset = 0; loadEvidenceQueue(); });
+  $("evidenceStateCode")?.addEventListener("keydown", event => { if(event.key === "Enter"){ evidenceState.offset = 0; loadEvidenceQueue(); } });
+  $("evidencePrevious")?.addEventListener("click", () => { evidenceState.offset = Math.max(0,evidenceState.offset-evidenceState.limit); loadEvidenceQueue(); });
+  $("evidenceNext")?.addEventListener("click", () => { evidenceState.offset += evidenceState.limit; loadEvidenceQueue(); });
   $("refreshObserverReviews")?.addEventListener("click", loadObserverReviews);
   $("refreshCommandCentre")?.addEventListener("click", loadCommandCentre);
   $("refreshSituationRoom")?.addEventListener("click", loadSituationRoom);
