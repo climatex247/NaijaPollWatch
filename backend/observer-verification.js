@@ -438,6 +438,17 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
       }
       const appRow = current.rows[0];
       if (status === 'approved') {
+        const identityDocument = await client.query(
+          'SELECT id FROM public.observer_application_documents WHERE application_id = $1 LIMIT 1',
+          [appRow.id]
+        );
+        if (!identityDocument.rowCount) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            success: false,
+            message: 'An identity document must be uploaded and reviewed before observer approval.'
+          });
+        }
         const account = await client.query(
           'SELECT "emailVerified" FROM neon_auth."user" WHERE id::text = $1 LIMIT 1',
           [appRow.user_id]
