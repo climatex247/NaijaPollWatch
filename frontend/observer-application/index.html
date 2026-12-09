@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#073b78">
+<title>Election Observer Application | Naija Poll Watch</title>
+<link rel="stylesheet" href="/assets/css/app.css">
+<link rel="stylesheet" href="/assets/css/npw-brand.css?v=4">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#17243b;font-family:Arial,sans-serif}
+main{max-width:900px;margin:28px auto;padding:0 16px}.hero,.panel{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:22px;margin-bottom:18px}
+.hero{background:#073b78;color:#fff}.hero p{color:#dbeafe;line-height:1.6}.panel h2{margin-top:0;color:#073b78}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}textarea{width:100%;min-height:130px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+button{background:#075985;color:white;border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer;margin-top:14px}
+button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line-height:1.6}
+.status{padding:14px;background:#f1f5f9;border-radius:9px;line-height:1.6;overflow-wrap:anywhere}
+#message{margin-top:12px;font-size:14px}.error{color:#b42318}.success{color:#087443}
+</style>
+</head>
+<body>
+<main>
+<header class="hero"><h1>Election Observer Application</h1><p>Apply to participate as a Naija Poll Watch election observer. Applications are reviewed by the platform founder. Approval is an internal platform decision and is not INEC accreditation or a government-issued credential.</p></header>
+<section class="panel">
+<h2>Your application status</h2>
+<div id="currentStatus" class="status" aria-live="polite">Checking your application…</div>
+<button id="refresh" type="button">Refresh status</button>
+</section>
+<section class="panel">
+<h2>Apply to become an observer</h2>
+<p class="muted">Complete your member profile and verify your email before applying. Provide a short explanation of your interest and relevant election-monitoring experience. Do not include passwords or sensitive identity numbers.</p>
+<form id="applicationForm">
+<label for="applicationNote">Application statement (optional)</label>
+<textarea id="applicationNote" maxlength="2000" placeholder="Why do you want to serve as an election observer? Mention relevant experience, availability or the areas where you can serve."></textarea>
+<button id="submit" type="submit">Submit observer application</button>
+</form>
+<div id="message" role="status" aria-live="polite"></div>
+</section>
+<p class="muted"><a href="/menu/">Back to Main Menu</a> · <a href="/dashboard/">My Dashboard</a></p>
+</main>
+<script src="/assets/js/npw-api.js"></script>
+<script type="module" src="/auth-client.js"></script>
+<script>
+(function(){
+ const statusBox=document.getElementById('currentStatus');
+ const message=document.getElementById('message');
+ const form=document.getElementById('applicationForm');
+ const submit=document.getElementById('submit');
+ const note=document.getElementById('applicationNote');
+ function showMessage(text,kind){message.textContent=text;message.className=kind||'';}
+ function friendlyStatus(app){
+   if(!app)return 'No observer application has been submitted yet.';
+   const labels={pending:'Pending founder review',under_review:'Under review',needs_information:'More information requested',approved:'Approved',rejected:'Not approved',suspended:'Approval suspended'};
+   return '<strong>Status:</strong> '+(labels[app.status]||app.status)+
+     (app.observer_id?'<br><strong>Observer ID:</strong> '+app.observer_id:'')+
+     (app.review_note?'<br><strong>Founder note:</strong> '+app.review_note:'')+
+     (app.submitted_at?'<br><strong>Submitted:</strong> '+new Date(app.submitted_at).toLocaleString():'')+
+     (app.reviewed_at?'<br><strong>Last reviewed:</strong> '+new Date(app.reviewed_at).toLocaleString():'');
+ }
+ async function loadStatus(){
+   statusBox.textContent='Checking your application…';
+   try{
+     const data=await window.NPW_API.get('/api/observer/applications/me');
+     const app=data.application;
+     statusBox.innerHTML=friendlyStatus(app);
+     if(app&&['pending','under_review','needs_information','approved'].includes(app.status)){
+       submit.disabled=true;
+       submit.textContent=app.status==='approved'?'Already approved':'Application already submitted';
+     }else{
+       submit.disabled=false;
+       submit.textContent=app?'Submit a new application':'Submit observer application';
+       if(app&&app.status==='suspended')showMessage('Your observer approval is suspended. Contact the platform administration before reapplying.','error');
+     }
+   }catch(error){
+     statusBox.textContent=error.message||'Unable to load your application status.';
+   }
+ }
+ form.addEventListener('submit',async function(event){
+   event.preventDefault();submit.disabled=true;showMessage('Submitting application…');
+   try{
+     const result=await window.NPW_API.post('/api/observer/applications',{applicationNote:note.value.trim()});
+     showMessage(result.message||'Application submitted.','success');await loadStatus();
+   }catch(error){showMessage(error.message||'Could not submit application.','error');submit.disabled=false;}
+ });
+ document.getElementById('refresh').addEventListener('click',loadStatus);
+ loadStatus();
+})();
+</script>
+</body>
+</html>
