@@ -306,6 +306,9 @@ const registerElectionObservationRoutes = require('./election-observations');
         getUserId,
         requireAdmin
     });
+    const registerEvidenceVerificationRoutes = require('./evidence-verification');
+    registerEvidenceVerificationRoutes(app, { pool, authenticate, requireAdmin, getUserId });
+
     const registerElectionIncidentRoutes = require('./election-incidents');
     registerElectionIncidentRoutes(app, {
         pool,
