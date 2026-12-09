@@ -75,7 +75,7 @@
   <button data-tab="situationRoom" aria-selected="false">Live Situation Room</button>
   <button data-tab="map" aria-selected="false">World Map</button>
   <button data-tab="members" aria-selected="false">Registered Members</button>
-  <button data-tab="observerReviews" aria-selected="false">Observer Verification</button>
+  <button data-tab="observerReviews" aria-selected="false">Observer Verification</button>\n  <button data-tab="evidenceVerification" aria-selected="false">Evidence Verification</button>
   <button data-tab="deployment" aria-selected="false">Deployment</button>
   <button data-tab="attendance" aria-selected="false">Attendance</button>
   <button data-tab="incidents" aria-selected="false">Incidents</button>
@@ -194,6 +194,22 @@
   <div id="observerReviewMessage" class="command-message" aria-live="polite"></div>
   <div id="observerReviewsContent">Open this tab to load applications.</div>
 </section>
+<section id="evidenceVerificationPanel" class="command-hidden">
+  <section class="command-panel">
+    <h2>Evidence Verification Centre</h2>
+    <p class="command-muted">Review submitted incidents and polling-unit observations. GPS coordinates, attachments and duplicate indicators are supporting signals only; reviewers must assess the evidence before making a decision. A platform verification is not an official INEC finding.</p>
+    <div class="command-filters">
+      <select id="evidenceSource"><option value="all">All report types</option><option value="incident">Incidents</option><option value="observation">Polling-unit observations</option></select>
+      <select id="evidenceStatus"><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="verified">Verified</option><option value="rejected">Rejected</option><option value="resolved">Resolved</option></select>
+      <input id="evidenceStateCode" maxlength="50" placeholder="State code (optional)">
+      <button class="command-button" id="refreshEvidenceQueue" type="button">Refresh queue</button>
+    </div>
+    <div id="evidenceQueueMessage" class="command-message" aria-live="polite">Open this tab to load reports.</div>
+    <div id="evidenceQueueContent"></div>
+    <div class="command-filters"><button class="command-button secondary" id="evidencePrevious" type="button">Previous</button><span id="evidencePageLabel" class="command-muted">Page 1</span><button class="command-button secondary" id="evidenceNext" type="button">Next</button></div>
+  </section>
+</section>
+
 <section id="deploymentPanel" class="command-hidden">
   <section class="command-panel">
     <h2>Observer Management Centre</h2>
