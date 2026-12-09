@@ -25,6 +25,8 @@ button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line
 <h2>Your application status</h2>
 <div id="currentStatus" class="status" aria-live="polite">Checking your application…</div>
 <button id="refresh" type="button">Refresh status</button>
+<button id="historyToggle" type="button">View application history</button>
+<div id="applicationHistory" class="status" hidden aria-live="polite"></div>
 </section>
 <section class="panel">
 <h2>Apply to become an observer</h2>
@@ -86,6 +88,23 @@ button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line
      const result=await window.NPW_API.post('/api/observer/applications',{applicationNote:note.value.trim()});
      showMessage(result.message||'Application submitted.','success');await loadStatus();
    }catch(error){showMessage(error.message||'Could not submit application.','error');submit.disabled=false;}
+ });
+ document.getElementById('historyToggle').addEventListener('click',async function(){
+   const box=document.getElementById('applicationHistory');
+   box.hidden=false;box.textContent='Loading your application history…';
+   try{
+     const data=await window.NPW_API.get('/api/observer/applications/me/history');
+     const events=data.events||[];
+     if(!events.length){box.textContent='No application history is available yet.';return;}
+     box.replaceChildren();
+     events.forEach(event=>{
+       const line=document.createElement('p');
+       const when=event.created_at?new Date(event.created_at).toLocaleString():'Time unavailable';
+       const status=[event.previous_status||'submitted',event.new_status||'recorded'].join(' → ');
+       line.textContent=when+' · '+event.action+' · '+status+(event.note?' · '+event.note:'');
+       box.appendChild(line);
+     });
+   }catch(error){box.textContent=error.message||'Unable to load your application history.';}
  });
  document.getElementById('refresh').addEventListener('click',loadStatus);
  loadStatus();
