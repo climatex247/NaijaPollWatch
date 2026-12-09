@@ -49,20 +49,25 @@ button:disabled{opacity:.55;cursor:wait}.muted{color:#64748b;font-size:13px;line
  const note=document.getElementById('applicationNote');
  function showMessage(text,kind){message.textContent=text;message.className=kind||'';}
  function friendlyStatus(app){
-   if(!app)return 'No observer application has been submitted yet.';
+   statusBox.replaceChildren();
+   if(!app){statusBox.textContent='No observer application has been submitted yet.';return;}
    const labels={pending:'Pending founder review',under_review:'Under review',needs_information:'More information requested',approved:'Approved',rejected:'Not approved',suspended:'Approval suspended'};
-   return '<strong>Status:</strong> '+(labels[app.status]||app.status)+
-     (app.observer_id?'<br><strong>Observer ID:</strong> '+app.observer_id:'')+
-     (app.review_note?'<br><strong>Founder note:</strong> '+app.review_note:'')+
-     (app.submitted_at?'<br><strong>Submitted:</strong> '+new Date(app.submitted_at).toLocaleString():'')+
-     (app.reviewed_at?'<br><strong>Last reviewed:</strong> '+new Date(app.reviewed_at).toLocaleString():'');
+   const fields=[['Status',labels[app.status]||app.status],['Observer ID',app.observer_id],['Founder note',app.review_note],['Submitted',app.submitted_at?new Date(app.submitted_at).toLocaleString():null],['Last reviewed',app.reviewed_at?new Date(app.reviewed_at).toLocaleString():null]];
+   fields.forEach(([label,value])=>{
+     if(value===null||value===undefined||value==='')return;
+     const line=document.createElement('p');
+     const strong=document.createElement('strong');
+     strong.textContent=label+': ';
+     line.append(strong,document.createTextNode(String(value)));
+     statusBox.appendChild(line);
+   });
  }
  async function loadStatus(){
    statusBox.textContent='Checking your application…';
    try{
      const data=await window.NPW_API.get('/api/observer/applications/me');
      const app=data.application;
-     statusBox.innerHTML=friendlyStatus(app);
+     friendlyStatus(app);
      if(app&&['pending','under_review','needs_information','approved'].includes(app.status)){
        submit.disabled=true;
        submit.textContent=app.status==='approved'?'Already approved':'Application already submitted';
