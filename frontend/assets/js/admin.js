@@ -735,6 +735,33 @@
             save.disabled = false;
           }
         });
+        if (row.document_uploaded) {
+          const documentButton = make("button","Review identity document","command-button secondary");
+          documentButton.type = "button";
+          documentButton.addEventListener("click", async () => {
+            documentButton.disabled = true;
+            try {
+              const result = await get("/api/admin/observer-verification/applications/" + encodeURIComponent(row.id) + "/document");
+              if (!result.document || !result.document.url) throw new Error("Document link was not returned.");
+              const link = document.createElement("a");
+              link.href = result.document.url;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.textContent = "Open private identity document";
+              link.className = "command-button secondary";
+              const oldLink = actionCell.querySelector("[data-identity-document-link]");
+              if (oldLink) oldLink.remove();
+              link.dataset.identityDocumentLink = "true";
+              actionCell.appendChild(link);
+              $( "observerReviewMessage" ).textContent = "A short-lived private document link has been created.";
+            } catch (error) {
+              $("observerReviewMessage").textContent = error.message || "Could not open identity document.";
+            } finally {
+              documentButton.disabled = false;
+            }
+          });
+          actionCell.appendChild(documentButton);
+        }
         const historyButton = make("button","View audit history","command-button secondary");
         historyButton.type = "button";
         const historyBox = document.createElement("div");
