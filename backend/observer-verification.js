@@ -140,7 +140,7 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     try {
       await ready;
       const observerId = String(req.params.observerId || '').trim().toUpperCase();
-      if (!/^NPW-OBS-\\d{4}-[A-F0-9]{10}$/.test(observerId)) {
+      if (!/^NPW-OBS-\d{4}-[A-F0-9]{10}$/.test(observerId)) {
         return res.status(400).json({ success: false, message: 'Enter a valid observer credential number.' });
       }
       const result = await pool.query(`
