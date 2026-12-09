@@ -338,6 +338,15 @@ function registerElectionIncidentRoutes(app, {
                 conditions.push(`${column} = $${values.length}`);
             }
 
+            const since = req.query.since ? new Date(req.query.since) : null;
+            if (req.query.since && (!since || Number.isNaN(since.getTime()))) {
+                return res.status(400).json({ success: false, message: 'Invalid since date.' });
+            }
+            if (since) {
+                values.push(since.toISOString());
+                conditions.push(`created_at >= ${values.length}::timestamptz`);
+            }
+
             const limit = Math.min(
                 Math.max(parseInt(req.query.limit, 10) || 50, 1),
                 1000
