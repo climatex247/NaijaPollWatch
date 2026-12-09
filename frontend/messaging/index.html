@@ -9,7 +9,7 @@
     .messaging-layout{display:grid;grid-template-columns:300px 1fr;gap:18px;min-height:75vh}
     .message-panel,.chat-panel{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px}
     .conversation{padding:13px;border-bottom:1px solid #eee;cursor:pointer}
-    .conversation.active{background:#eef5ff}
+    .conversation.active{background:#eef5ff}.friend-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}.friend-tabs button{font-size:12px;padding:8px}.member-row{padding:12px 4px;border-bottom:1px solid #e5e7eb}.member-row button{margin:5px 4px 0 0}
     .chat-messages{height:55vh;overflow-y:auto;padding:12px;background:#f8fafc;border-radius:8px}
     .bubble{max-width:80%;padding:12px;margin:8px 0;border-radius:12px;background:#e9eef5;overflow-wrap:anywhere}
     .bubble.mine{margin-left:auto;background:#dbeafe}
@@ -21,19 +21,25 @@
   <link rel="stylesheet" href="/assets/css/npw-brand.css?v=4">
 </head>
 <body>
-  <main class="container">
+  <main class="container"><p><a href="/menu/">← Main Menu</a></p>
     <h1>Messages</h1>
     <p>Connect and communicate with other Naija Poll Watch members.</p>
 
     <div class="messaging-layout">
       <section class="message-panel">
-        <h2>Conversations</h2>
+        <h2>Member connections</h2>
+        <nav class="friend-tabs"><button type="button" data-tab="chats">Conversations</button><button type="button" data-tab="friends">Friends</button><button type="button" data-tab="requests">Requests</button><button type="button" data-tab="find">Find members</button></nav>
+        <section id="friendsPanel" hidden><h3>Friends</h3><div id="friendsList">Loading…</div></section>
+        <section id="requestsPanel" hidden><h3>Friend requests</h3><div id="incomingRequests"></div><h3>Sent requests</h3><div id="outgoingRequests"></div></section>
+        <section id="findPanel" hidden><h3>Find members</h3><form id="memberSearch"><input id="memberQuery" minlength="2" placeholder="Search name or membership number" required><button>Search</button></form><div id="memberResults"></div></section>
+        <section id="chatsPanel">
         <form id="newConversation">
           <label for="participantId">Member ID</label>
           <input id="participantId" required placeholder="Enter member ID">
           <button type="submit">Start conversation</button>
         </form>
         <div id="conversationList">Loading conversations...</div>
+        </section>
       </section>
 
       <section class="chat-panel">
@@ -52,6 +58,6 @@
 
   <script src="/assets/auth-client.js?v=20261208-1"></script>
   <script src="/assets/js/npw-api.js?v=20261208-1"></script>
-  <script src="/assets/js/messaging.js"></script>
+  <script src="/assets/js/messaging.js?v=20261209-3"></script>
 </body>
 </html>
