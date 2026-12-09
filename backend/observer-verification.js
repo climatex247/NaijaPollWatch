@@ -39,6 +39,20 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
   `).then(() => pool.query(`
     CREATE INDEX IF NOT EXISTS idx_observer_applications_status
     ON public.observer_applications(status, submitted_at DESC)
+  `)).then(() => pool.query(`
+    CREATE TABLE IF NOT EXISTS public.observer_application_events (
+      id BIGSERIAL PRIMARY KEY,
+      application_id BIGINT NOT NULL REFERENCES public.observer_applications(id) ON DELETE CASCADE,
+      actor_user_id TEXT NOT NULL,
+      action VARCHAR(40) NOT NULL,
+      previous_status VARCHAR(24),
+      new_status VARCHAR(24),
+      note VARCHAR(2000),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `)).then(() => pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_observer_application_events_history
+    ON public.observer_application_events(application_id, created_at DESC, id DESC)
   `));
 
   // Authenticated self-check: reveals only the signed-in account's own admin role.
@@ -108,6 +122,11 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
           updated_at = NOW()
         RETURNING id, status, submitted_at
       `, [userId, note || null]);
+      await pool.query(`
+        INSERT INTO public.observer_application_events
+          (application_id, actor_user_id, action, previous_status, new_status, note)
+        VALUES ($1, $2, 'application_submitted', NULL, 'pending', $3)
+      `, [result.rows[0].id, userId, note || null]);
       res.status(201).json({ success: true, message: 'Observer application submitted for founder review.', application: result.rows[0] });
     } catch (error) {
       console.error('Submit observer application:', error.message);
@@ -230,6 +249,34 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     }
   });
 
+  founder.get('/applications/:id/history', async (req, res) => {
+    try {
+      await ready;
+      const applicationId = Number.parseInt(req.params.id, 10);
+      if (!Number.isSafeInteger(applicationId) || applicationId < 1) {
+        return res.status(400).json({ success: false, message: 'Invalid application ID.' });
+      }
+      const exists = await pool.query(
+        'SELECT id FROM public.observer_applications WHERE id = $1 LIMIT 1',
+        [applicationId]
+      );
+      if (!exists.rowCount) {
+        return res.status(404).json({ success: false, message: 'Application not found.' });
+      }
+      const result = await pool.query(`
+        SELECT id, actor_user_id, action, previous_status, new_status, note, created_at
+        FROM public.observer_application_events
+        WHERE application_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100
+      `, [applicationId]);
+      res.json({ success: true, events: result.rows });
+    } catch (error) {
+      console.error('Observer application history:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load application history.' });
+    }
+  });
+
   founder.patch('/applications/:id', async (req, res) => {
     const { status, reviewNote } = req.body || {};
     const allowed = ['under_review','needs_information','approved','rejected','suspended'];
@@ -277,6 +324,17 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
         WHERE id = $1
         RETURNING id, user_id, status, observer_id, review_note, reviewed_at
       `, [req.params.id, status, observerId, String(getUserId(req)), typeof reviewNote === 'string' ? reviewNote.trim() || null : null]);
+      await client.query(`
+        INSERT INTO public.observer_application_events
+          (application_id, actor_user_id, action, previous_status, new_status, note)
+        VALUES ($1, $2, 'status_changed', $3, $4, $5)
+      `, [
+        updated.rows[0].id,
+        String(getUserId(req)),
+        appRow.status,
+        status,
+        typeof reviewNote === 'string' ? reviewNote.trim() || null : null
+      ]);
       await client.query('COMMIT');
       res.json({ success: true, message: status === 'approved' ? 'Observer approved and identification number issued.' : 'Application review saved.', application: updated.rows[0] });
     } catch (error) {
