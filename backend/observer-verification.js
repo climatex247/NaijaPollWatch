@@ -80,6 +80,31 @@ function registerObserverVerificationRoutes(app, { pool, authenticate, getUserId
     }
   });
 
+  member.get('/applications/me/history', async (req, res) => {
+    try {
+      await ready;
+      const userId = String(getUserId(req));
+      const application = await pool.query(
+        'SELECT id FROM public.observer_applications WHERE user_id = $1 LIMIT 1',
+        [userId]
+      );
+      if (!application.rowCount) {
+        return res.json({ success: true, events: [] });
+      }
+      const result = await pool.query(`
+        SELECT action, previous_status, new_status, note, created_at
+        FROM public.observer_application_events
+        WHERE application_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT 50
+      `, [application.rows[0].id]);
+      res.json({ success: true, events: result.rows });
+    } catch (error) {
+      console.error('Member observer application history:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load your application history.' });
+    }
+  });
+
   member.post('/applications', async (req, res) => {
     try {
       await ready;
