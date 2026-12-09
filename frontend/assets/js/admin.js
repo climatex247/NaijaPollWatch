@@ -1465,7 +1465,42 @@
             row.gps_missing ? "Missing" : Number(row.latitude).toFixed(5) + ", " + Number(row.longitude).toFixed(5),
             number(row.evidence_count), number(row.duplicate_count), row.status
           ];
-          values.forEach(value => tr.appendChild(make("td", value)));
+          values.forEach((value,index) => {
+            const cell = document.createElement("td");
+            if (index === 6 && !row.gps_missing) {
+              const link = document.createElement("a");
+              link.href = "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(row.latitude) + "&mlon=" + encodeURIComponent(row.longitude) + "#map=18/" + encodeURIComponent(row.latitude) + "/" + encodeURIComponent(row.longitude);
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.textContent = value;
+              cell.appendChild(link);
+            } else if (index === 7) {
+              const items = Array.isArray(row.evidence) ? row.evidence : [];
+              if (!items.length) cell.textContent = "No attachments";
+              items.forEach(item => {
+                const url = typeof item.url === "string" ? item.url.trim() : "";
+                if (/^https:\/\//i.test(url)) {
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.target = "_blank";
+                  link.rel = "noopener noreferrer";
+                  link.textContent = item.filename || item.description || "Open evidence";
+                  cell.appendChild(link);
+                  cell.appendChild(document.createElement("br"));
+                } else {
+                  const line = document.createElement("div");
+                  line.textContent = item.filename || item.description || "Evidence item without a public URL";
+                  cell.appendChild(line);
+                }
+              });
+            } else if (index === 8 && Number(row.duplicate_count) > 0) {
+              cell.appendChild(make("strong", value + " similar report(s)"));
+              cell.appendChild(make("div", "Check manually; this is not proof of duplication.", "command-muted"));
+            } else {
+              cell.textContent = value;
+            }
+            tr.appendChild(cell);
+          });
           const actionCell = document.createElement("td");
           const note = document.createElement("textarea");
           note.maxLength = 2000;
