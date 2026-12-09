@@ -3,13 +3,34 @@ const express = require('express');
 function registerObserverDeploymentIntelligenceRoutes(app, {
     pool,
     authenticate,
-    requireAdmin
+    requireAdmin,
+    getUserId
 }) {
     const router = express.Router();
 
     const ACTIVE_STATUSES = ['assigned', 'accepted', 'in_progress'];
 
-    router.get('/admin/deployment-intelligence', authenticate, requireAdmin, async (req, res) => {
+    router.get('/admin/deployment-intelligence', authenticate, async (req, res, next) => {
+        try {
+            const result = await pool.query(
+                'SELECT role FROM public.admin_roles WHERE user_id = $1 LIMIT 1',
+                [String(getUserId(req))]
+            );
+            if (!result.rowCount || result.rows[0].role !== 'super_admin') {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Founder access required for national deployment intelligence.'
+                });
+            }
+            next();
+        } catch (error) {
+            console.error('Deployment intelligence founder authorization:', error.message);
+            return res.status(500).json({
+                success: false,
+                message: 'Unable to verify founder access.'
+            });
+        }
+    }, async (req, res) => {
         try {
             const summaryQuery = await pool.query(`
                 SELECT
