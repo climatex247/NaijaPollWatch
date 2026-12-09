@@ -288,7 +288,8 @@ const registerObserverDeploymentIntelligenceRoutes = require('./observer-deploym
 registerObserverDeploymentIntelligenceRoutes(app, {
     pool,
     authenticate,
-    requireAdmin
+    requireAdmin,
+    getUserId
 });
 
 const registerElectionSituationRoutes = require('./election-situation');
