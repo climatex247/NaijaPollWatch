@@ -735,7 +735,33 @@
             save.disabled = false;
           }
         });
-        actionCell.append(decision,note,save);
+        const historyButton = make("button","View audit history","command-button secondary");
+        historyButton.type = "button";
+        const historyBox = document.createElement("div");
+        historyBox.className = "command-message";
+        historyBox.hidden = true;
+        historyButton.addEventListener("click", async () => {
+          historyBox.hidden = false;
+          historyBox.textContent = "Loading application history…";
+          try {
+            const history = await get("/api/admin/observer-verification/applications/" + encodeURIComponent(row.id) + "/history");
+            const events = history.events || [];
+            if (!events.length) { historyBox.textContent = "No audit events recorded for this application."; return; }
+            const list = document.createElement("ul");
+            events.forEach(event => {
+              const item = document.createElement("li");
+              const when = event.created_at ? new Date(event.created_at).toLocaleString() : "Time unavailable";
+              const transition = [event.previous_status || "new", event.new_status || "unknown"].join(" → ");
+              item.textContent = when + " · " + event.action + " · " + transition +
+                (event.note ? " · " + event.note : "");
+              list.appendChild(item);
+            });
+            historyBox.replaceChildren(list);
+          } catch (error) {
+            historyBox.textContent = error.message || "Could not load audit history.";
+          }
+        });
+        actionCell.append(decision,note,save,historyButton,historyBox);
         tr.appendChild(actionCell);
         tbody.appendChild(tr);
       });
