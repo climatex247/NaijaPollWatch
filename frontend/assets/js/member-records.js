@@ -47,7 +47,7 @@
       ["Full Name", user.name || user.full_name],
       ["Email Address", user.email],
       ["Phone Number", user.phone || user.phone_number],
-      ["Membership Number", user.membership_number || user.member_number],
+      ["Membership Number", user.membership_id || user.membership_number || user.member_number],
       ["Role", user.role || user.member_role],
       ["State", user.state],
       ["Local Government", user.local_government || user.lga],
