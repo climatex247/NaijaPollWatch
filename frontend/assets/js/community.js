@@ -55,7 +55,7 @@
     const likeButton = element(
       'button',
       'community-button community-secondary',
-      `Like (${Number(post.like_count || 0)})`
+      `Like (${Number(post.likes ?? post.like_count ?? 0)})`
     );
     likeButton.type = 'button';
     likeButton.addEventListener('click', () => toggleLike(id, likeButton));
@@ -63,7 +63,7 @@
     const commentCount = element(
       'span',
       'community-meta',
-      `${Number(post.comment_count || 0)} comments`
+      `${Number(post.comments ?? post.comment_count ?? 0)} comments`
     );
 
     actions.append(likeButton, commentCount);
@@ -93,7 +93,7 @@
       try {
         await window.NPW_API.post(
           `/api/community/posts/${encodeURIComponent(id)}/comments`,
-          { body: text }
+          { content: text }
         );
         commentInput.value = '';
         await loadComments(id, commentsList);
@@ -158,7 +158,7 @@
       );
 
       const liked = Boolean(result.liked);
-      const count = Number(result.like_count ?? result.likes ?? 0);
+      const count = Number(result.likes ?? result.like_count ?? 0);
       button.textContent = `${liked ? 'Unlike' : 'Like'} (${count})`;
     } catch (error) {
       showNotice(error.message || 'Could not update your like.', 'error');
@@ -226,7 +226,7 @@
     postButton.textContent = 'Publishing...';
 
     try {
-      await window.NPW_API.post('/api/community/posts', { body });
+      await window.NPW_API.post('/api/community/posts', { content: body });
       postInput.value = '';
       showNotice('Your post has been published.');
       await loadFeed(true);
