@@ -70,6 +70,30 @@
       recordsContainer.innerHTML =
         '<p class="empty">No membership information is available yet.</p>';
     }
+
+    const savedRecords = Array.isArray(data.records) ? data.records : [];
+    if (savedRecords.length) {
+      const heading = document.createElement("h3");
+      heading.textContent = "Submitted records";
+      recordsContainer.appendChild(heading);
+      savedRecords.forEach(record => {
+        const card = document.createElement("article");
+        card.className = "record-card";
+        const title = document.createElement("h3");
+        title.textContent = record.title || record.record_type || "Member record";
+        const details = document.createElement("p");
+        const value = record.details;
+        details.textContent = typeof value === "string"
+          ? value
+          : value && typeof value === "object"
+            ? Object.entries(value).map(([key, item]) => key + ": " + String(item)).join(" · ")
+            : "";
+        const date = document.createElement("small");
+        date.textContent = safeDate(record.created_at);
+        card.append(title, details, date);
+        recordsContainer.appendChild(card);
+      });
+    }
   }
 
   function renderActivity(data) {
