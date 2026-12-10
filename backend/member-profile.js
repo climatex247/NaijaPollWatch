@@ -257,10 +257,19 @@ async function registerMemberProfileRoutes(app, getPool) {
                     }
                 }
 
+                const existing = await db.query(
+                    `SELECT membership_id
+                     FROM public.member_profiles
+                     WHERE user_id = $1`,
+                    [req.memberUserId]
+                );
+
                 const createReferralWallet = require('./referral-wallet');
                 const referralWallet = createReferralWallet(db);
 
-                if (!isAdministrator) {
+                // Referral is required only when a member account is first created.
+                // Existing verified members may update their profile without reusing a referral.
+                if (!isAdministrator && !existing.rowCount) {
                     if (!cleanReferralCode) {
                         return res.status(400).json({
                             success: false,
@@ -276,13 +285,6 @@ async function registerMemberProfileRoutes(app, getPool) {
                         });
                     }
                 }
-
-                const existing = await db.query(
-                    `SELECT membership_id
-                     FROM public.member_profiles
-                     WHERE user_id = $1`,
-                    [req.memberUserId]
-                );
 
                 const membershipId =
                     existing.rows[0]?.membership_id ||
@@ -353,7 +355,7 @@ async function registerMemberProfileRoutes(app, getPool) {
                     ]
                 );
                 // Referral attribution is required; failures are not ignored.
-                if (!isAdministrator) {
+                if (!isAdministrator && !existing.rowCount) {
                     await referralWallet.registerReferral(
                         req.memberUserId,
                         cleanReferralCode
