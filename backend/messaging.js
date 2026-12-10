@@ -153,7 +153,7 @@ function createMessagingRouter(pool, authenticate, getUserId) {
         LEFT JOIN public.member_profiles p ON p.user_id=other.user_id
         LEFT JOIN LATERAL (SELECT body,created_at FROM messages WHERE conversation_id=c.id AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1) m ON TRUE
         WHERE cm.user_id=$1 ORDER BY COALESCE(m.created_at,c.created_at) DESC`,[userId]);
-      res.json({conversations:result.rows});
+      res.json({ conversations: result.rows, currentUserId: userId });
     }catch(error){console.error('List conversations error:',error);res.status(500).json({error:'Could not load conversations'});}
   });
 
