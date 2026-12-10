@@ -36,19 +36,21 @@ function createCommunityRouter(pool, authenticate, getUserId) {
     try {
       const result = await pool.query(
         `SELECT p.id, p.user_id, p.content, p.created_at,
-          (SELECT COUNT(*) FROM community_likes l
+          COALESCE(mp.full_name, 'Community member') AS author_name,
+          (SELECT COUNT(*)::int FROM community_likes l
            WHERE l.post_id = p.id) AS likes,
-          (SELECT COUNT(*) FROM community_comments c
+          (SELECT COUNT(*)::int FROM community_comments c
            WHERE c.post_id = p.id AND c.deleted_at IS NULL) AS comments,
           EXISTS (
             SELECT 1 FROM community_likes l
             WHERE l.post_id = p.id AND l.user_id = $1
           ) AS liked_by_me
          FROM community_posts p
+         LEFT JOIN public.member_profiles mp ON mp.user_id = p.user_id
          WHERE p.deleted_at IS NULL
          ORDER BY p.created_at DESC
-         LIMIT 50`,
-        [getUserId(req)]
+         LIMIT $2 OFFSET $3`,
+        [getUserId(req), Math.min(50, Math.max(1, Number(req.query.limit) || 20)), Math.max(0, Number(req.query.offset) || 0)]
       );
 
       res.json({ posts: result.rows });
@@ -93,10 +95,12 @@ function createCommunityRouter(pool, authenticate, getUserId) {
   router.get('/posts/:id/comments', async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT id, user_id, content, created_at
-         FROM community_comments
-         WHERE post_id = $1 AND deleted_at IS NULL
-         ORDER BY created_at ASC
+        `SELECT c.id, c.user_id, c.content, c.created_at,
+                COALESCE(p.full_name, 'Community member') AS author_name
+         FROM community_comments c
+         LEFT JOIN public.member_profiles p ON p.user_id = c.user_id
+         WHERE c.post_id = $1 AND c.deleted_at IS NULL
+         ORDER BY c.created_at ASC
          LIMIT 200`,
         [req.params.id]
       );
@@ -137,7 +141,8 @@ function createCommunityRouter(pool, authenticate, getUserId) {
         liked = true;
       }
 
-      res.json({ success: true, liked });
+      const total = await pool.query('SELECT COUNT(*)::int AS likes FROM community_likes WHERE post_id = $1', [req.params.id]);
+      res.json({ success: true, liked, likes: total.rows[0].likes });
     } catch (error) {
       console.error(error);
       res.status(500).json({ error: 'Could not update like' });
