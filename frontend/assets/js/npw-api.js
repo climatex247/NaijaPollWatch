@@ -22,8 +22,9 @@
   }
 
   async function request(path, options = {}) {
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers || {})
     };
 
@@ -68,6 +69,7 @@
     patch: (path, body) => request(path, {
       method: 'PATCH',
       body: JSON.stringify(body || {})
-    })
+    }),
+    delete: path => request(path, { method: 'DELETE' })
   };
 })();
