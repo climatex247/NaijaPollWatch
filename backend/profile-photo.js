@@ -104,11 +104,15 @@ module.exports = function registerProfilePhotoRoutes(app, { pool, authenticate, 
       await ready;
       const userId = String(getUserId(req));
       const result = await pool.query(
-        'UPDATE public.member_profiles SET profile_photo_key = NULL, updated_at = NOW() WHERE user_id = $1 RETURNING profile_photo_key',
+        'SELECT profile_photo_key FROM public.member_profiles WHERE user_id = $1',
         [userId]
       );
       if (!result.rowCount) return res.status(404).json({ success: false, message: 'Membership profile not found.' });
       const oldKey = result.rows[0].profile_photo_key;
+      await pool.query(
+        'UPDATE public.member_profiles SET profile_photo_key = NULL, updated_at = NOW() WHERE user_id = $1',
+        [userId]
+      );
       if (oldKey) await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: oldKey }));
       res.json({ success: true, message: 'Profile photo removed.' });
     } catch (error) {
