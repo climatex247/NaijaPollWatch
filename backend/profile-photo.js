@@ -45,6 +45,28 @@ module.exports = function registerProfilePhotoRoutes(app, { pool, authenticate, 
     }), { expiresIn: 3600 });
   }
 
+  app.post('/api/members/profile/photos', authenticate, async (req, res) => {
+    try {
+      await ready;
+      const ids = Array.isArray(req.body?.userIds)
+        ? [...new Set(req.body.userIds.map(value => String(value).trim()).filter(Boolean))].slice(0, 50)
+        : [];
+      if (!ids.length) return res.json({ success: true, photos: {} });
+      const result = await pool.query(
+        'SELECT user_id, profile_photo_key FROM public.member_profiles WHERE user_id = ANY($1::text[])',
+        [ids]
+      );
+      const photos = {};
+      await Promise.all(result.rows.map(async row => {
+        photos[String(row.user_id)] = await signedPhoto(row.profile_photo_key);
+      }));
+      res.json({ success: true, photos });
+    } catch (error) {
+      console.error('Member photo batch retrieval failed:', error.message);
+      res.status(500).json({ success: false, message: 'Unable to load member photographs.' });
+    }
+  });
+
   app.get('/api/members/profile/photo', authenticate, async (req, res) => {
     try {
       await ready;
