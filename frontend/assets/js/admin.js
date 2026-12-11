@@ -460,8 +460,30 @@
         {label:"State / LGA / Ward",value:x=>[x.state,x.lga,x.ward].filter(Boolean).join(" / ")},
         {label:"Polling unit",value:x=>x.polling_unit},
         {label:"Email verification",value:x=>x.email_verified ? "Verified" : "Pending"},
+        {label:"Account status",value:x=>x.account_status === "suspended" ? "SUSPENDED" : "Active"},
+        {label:"Possible duplicate",value:x=>[Number(x.matching_email_accounts)>1 ? "Email match" : "",Number(x.matching_phone_accounts)>1 ? "Phone match" : ""].filter(Boolean).join(" · ") || "No match"},
         {label:"Registered",value:x=>date(x.registered_at)}
-      ],rows,"No registered members match these filters.");
+      ],rows,"No registered members match these filters.",(member,actions)=>{
+        const suspended=member.account_status === "suspended";
+        const button=make("button",suspended ? "Reactivate" : "Suspend","command-button "+(suspended ? "secondary" : ""));
+        button.type="button";
+        button.addEventListener("click",async()=>{
+          let reason="";
+          if(!suspended){
+            reason=window.prompt("Enter the reason for suspending this member (at least 5 characters):","");
+            if(reason===null)return;
+            if(reason.trim().length<5){window.alert("A clear reason of at least five characters is required.");return;}
+            if(!window.confirm("Suspend this member account? They will lose access to protected Naija Poll Watch services."))return;
+          }else if(!window.confirm("Reactivate this member account?"))return;
+          button.disabled=true;
+          try{
+            const result=await window.NPW_API.patch("/api/admin/members/"+encodeURIComponent(member.user_id)+"/status",{status:suspended?"active":"suspended",reason});
+            messageBox.textContent=result.message||"Account status updated.";
+            await loadMembers(state.memberPage||1);
+          }catch(error){window.alert(error.message||"Could not update member account.");button.disabled=false;}
+        });
+        actions.appendChild(button);
+      });
       const totalPages = Number(paginationData.pages || 0);
       $("membersPageLabel").textContent = `Page ${state.memberPage} of ${Math.max(1,totalPages)} · ${number(paginationData.total)} members`;
       $("membersPrevious").disabled = state.memberPage <= 1;
