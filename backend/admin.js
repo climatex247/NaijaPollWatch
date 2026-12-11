@@ -133,14 +133,16 @@ function createAdminRouter(pool, authenticate, getUserId) {
   });
   router.get('/members/stats', requireFounder, async (req, res) => {
     try {
+      await ensureMemberAccountControls();
       const result = await pool.query(
         `SELECT
            COUNT(*)::int AS total,
            COUNT(*) FILTER (WHERE u."emailVerified" = TRUE)::int AS active,
            COUNT(*) FILTER (WHERE COALESCE(u."emailVerified", FALSE) = FALSE)::int AS pending,
-           0::int AS suspended
+           COUNT(*) FILTER (WHERE ac.status = 'suspended')::int AS suspended
          FROM public.member_profiles mp
-         LEFT JOIN neon_auth."user" u ON u.id::text = mp.user_id`
+         LEFT JOIN neon_auth."user" u ON u.id::text = mp.user_id
+         LEFT JOIN public.member_account_controls ac ON ac.user_id = mp.user_id`
       );
       res.json({ success: true, stats: result.rows[0] });
     } catch (error) {
