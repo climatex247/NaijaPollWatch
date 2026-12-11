@@ -321,6 +321,8 @@
         const registerOption = option.cloneNode(true);
         $("registerState").appendChild(registerOption);
       });
+      populateStates(state.reports);
+      populateLGAs(state.reports);
     } catch (error) {
       $("puNotice").textContent = error.message || "Could not load the state list.";
       $("registerNotice").textContent = error.message || "Could not load the electoral state list.";
@@ -387,10 +389,13 @@
 
     state.map = L.map("map", { preferCanvas: true }).setView([9.082, 8.6753], 6);
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
-      attribution: "&copy; OpenStreetMap contributors"
-    }).addTo(state.map);
+      attribution: "&copy; OpenStreetMap contributors",
+      crossOrigin: true
+    });
+    tiles.on("tileerror", () => notice("The map was opened, but some map tiles could not load. Check your internet connection or try again.", true));
+    tiles.addTo(state.map);
 
     // Leaflet needs a size refresh when this page is revealed inside the admin tab iframe.
     const mapElement = $("map");
