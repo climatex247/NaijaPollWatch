@@ -9,6 +9,26 @@
   const notice = document.getElementById('communityNotice');
 
   const PAGE_SIZE = 20;
+  let avatarUrls = {};
+  async function loadAvatarUrls(ids) {
+    const userIds = [...new Set((ids || []).filter(Boolean).map(String))];
+    if (!userIds.length) return;
+    try {
+      const result = await window.NPW_API.post('/api/members/profile/photos', { userIds });
+      avatarUrls = { ...avatarUrls, ...(result.photos || {}) };
+    } catch (error) {
+      console.warn('Community member photos unavailable:', error.message);
+    }
+  }
+  function avatar(userId, name) {
+    const img = document.createElement('img');
+    img.alt = name ? name + ' profile photo' : 'Member profile photo';
+    img.width = 40;
+    img.height = 40;
+    img.style.cssText = 'width:40px;height:40px;border-radius:50%;object-fit:cover;background:#e2e8f0;vertical-align:middle;margin-right:10px';
+    img.src = avatarUrls[String(userId)] || 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="20" fill="#cbd5e1"/><circle cx="20" cy="15" r="7" fill="#64748b"/><path d="M5 39c1-9 6-13 15-13s14 4 15 13" fill="#64748b"/></svg>');
+    return img;
+  }
   let offset = 0;
   let loading = false;
   let hasMore = true;
@@ -43,7 +63,8 @@
     const card = element('article', 'community-card');
     card.dataset.postId = id;
 
-    const heading = element('div', 'community-author', authorName(post));
+    const heading = element('div', 'community-author');
+    heading.append(avatar(post.user_id, authorName(post)), document.createTextNode(authorName(post)));
     const meta = element(
       'div',
       'community-meta',
@@ -120,7 +141,7 @@
       const comments = Array.isArray(result)
         ? result
         : result.comments || result.items || [];
-
+      await loadAvatarUrls(comments.map(comment => comment.user_id));
       container.replaceChildren();
 
       if (!comments.length) {
@@ -131,6 +152,7 @@
       for (const comment of comments) {
         const item = element('div', 'community-comment');
         item.append(
+          avatar(comment.user_id, comment.author_name || 'Community member'),
           element('strong', '', comment.author_name || 'Community member'),
           element('p', 'community-post-body', comment.body || comment.content || ''),
           element(
@@ -187,7 +209,7 @@
       const posts = Array.isArray(result)
         ? result
         : result.posts || result.items || [];
-
+      await loadAvatarUrls(posts.map(post => post.user_id));
       if (reset) feed.replaceChildren();
 
       for (const post of posts) {
