@@ -149,6 +149,62 @@ function createAdminRouter(pool, authenticate, getUserId) {
     }
   });
 
+  async function ensureMemberAccountControls() {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.member_account_controls (
+        user_id TEXT PRIMARY KEY,
+        status VARCHAR(20) NOT NULL DEFAULT 'active'
+          CHECK (status IN ('active','suspended')),
+        reason VARCHAR(1000),
+        updated_by TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+  }
+
+  router.patch('/members/:userId/status', requireFounder, async (req, res) => {
+    const userId = String(req.params.userId || '').trim();
+    const status = String(req.body?.status || '');
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 1000) : '';
+    if (!userId || !['active','suspended'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid account status.' });
+    }
+    if (status === 'suspended' && reason.length < 5) {
+      return res.status(400).json({ success: false, message: 'Provide a reason of at least five characters before suspending an account.' });
+    }
+    if (userId === String(getUserId(req))) {
+      return res.status(400).json({ success: false, message: 'You cannot suspend your own founder account.' });
+    }
+    const client = await pool.connect();
+    try {
+      await ensureMemberAccountControls();
+      await client.query('BEGIN');
+      const member = await client.query('SELECT user_id FROM public.member_profiles WHERE user_id = $1 FOR UPDATE', [userId]);
+      if (!member.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ success: false, message: 'Member account was not found.' });
+      }
+      const saved = await client.query(`
+        INSERT INTO public.member_account_controls (user_id,status,reason,updated_by,updated_at)
+        VALUES ($1,$2,$3,$4,NOW())
+        ON CONFLICT (user_id) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason,
+          updated_by=EXCLUDED.updated_by, updated_at=NOW()
+        RETURNING user_id,status,reason,updated_by,updated_at
+      `, [userId,status,status === 'suspended' ? reason : null,String(getUserId(req))]);
+      await client.query(`
+        INSERT INTO public.admin_audit_log (admin_id,action,target_type,target_id,details,ip_address)
+        VALUES ($1,$2,'member_account',$3,$4::jsonb,$5)
+      `, [String(getUserId(req)), status === 'suspended' ? 'member.account_suspended' : 'member.account_reactivated',
+        userId, JSON.stringify({status,reason:status === 'suspended' ? reason : null}), req.ip || null]);
+      await client.query('COMMIT');
+      res.json({success:true,account:saved.rows[0],message:status === 'suspended' ? 'Member account suspended.' : 'Member account reactivated.'});
+    } catch (error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      console.error('Member account status update:',error.message);
+      res.status(500).json({success:false,message:'Could not update member account status.'});
+    } finally { client.release(); }
+  });
+
   router.get('/members', requireFounder, async (req, res) => {
     try {
       const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -178,17 +234,25 @@ function createAdminRouter(pool, authenticate, getUserId) {
         values
       );
       const pageValues = [...values, limit, offset];
+      await ensureMemberAccountControls();
       const result = await pool.query(
         `SELECT mp.user_id, mp.membership_id, mp.full_name, mp.phone,
                 mp.membership_category, mp.state, mp.lga, mp.ward,
                 mp.polling_unit, mp.created_at AS registered_at,
                 COALESCE(u.email, '') AS email,
-                COALESCE(u."emailVerified", FALSE) AS email_verified
+                COALESCE(u."emailVerified", FALSE) AS email_verified,
+                COALESCE(ac.status, 'active') AS account_status,
+                ac.reason AS account_status_reason,
+                CASE WHEN COALESCE(u.email,'') = '' THEN 0 ELSE
+                  (SELECT COUNT(*)::int FROM neon_auth."user" ux WHERE lower(ux.email) = lower(u.email)) END AS matching_email_accounts,
+                CASE WHEN COALESCE(mp.phone,'') = '' THEN 0 ELSE
+                  (SELECT COUNT(*)::int FROM public.member_profiles px WHERE px.phone = mp.phone) END AS matching_phone_accounts
          FROM public.member_profiles mp
          LEFT JOIN neon_auth."user" u ON u.id::text = mp.user_id
+         LEFT JOIN public.member_account_controls ac ON ac.user_id = mp.user_id
          ${where}
          ORDER BY mp.created_at DESC
-         LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+         LIMIT ${pageValues.length - 1} OFFSET ${pageValues.length}`,
         pageValues
       );
       const total = Number(countResult.rows[0]?.total || 0);
