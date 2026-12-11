@@ -146,6 +146,7 @@ function createMessagingRouter(pool, authenticate, getUserId) {
       const userId=getUserId(req);
       const result=await pool.query(`SELECT c.id,c.created_at,c.updated_at,
         COALESCE(p.full_name,'Naija Poll Watch member') AS other_member_name,
+        other.user_id AS other_user_id,
         p.membership_id AS other_membership_id,
         m.body AS last_message,m.created_at AS last_message_at
         FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id
