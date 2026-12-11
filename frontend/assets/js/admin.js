@@ -102,7 +102,9 @@
         let value;
         try { value = column.value(item); } catch (_) { value = "—"; }
 
-        const cell = make("td", value);
+        const cell = document.createElement("td");
+        if (value instanceof Node) cell.appendChild(value);
+        else cell.textContent = value == null || value === "" ? "—" : String(value);
         row.appendChild(cell);
       });
 
@@ -449,7 +451,7 @@
         statsBox.appendChild(card);
       });
       table("memberDirectoryContent",[
-        {label:"Photo",value:x=>x.profile_photo_url || "No photo"},
+        {label:"Photo",value:x=>{const img=document.createElement("img");img.alt="Member profile photo";img.width=44;img.height=44;img.style.cssText="width:44px;height:44px;border-radius:50%;object-fit:cover;background:#e2e8f0";img.src=x.profile_photo_url||"data:image/svg+xml;charset=utf-8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><circle cx="22" cy="22" r="22" fill="#cbd5e1"/><circle cx="22" cy="16" r="8" fill="#64748b"/><path d="M5 43c1-10 7-15 17-15s16 5 17 15" fill="#64748b"/></svg>');return img;}},
         {label:"Membership ID",value:x=>x.membership_id},
         {label:"Full name",value:x=>x.full_name},
         {label:"Email",value:x=>x.email},
