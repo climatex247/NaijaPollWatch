@@ -50,6 +50,17 @@ async function registerMemberProfileRoutes(app, getPool) {
             }
 
             req.memberUserId = String(payload.sub);
+            const accountControl = await pool.query(
+                'SELECT status, reason FROM public.member_account_controls WHERE user_id = $1',
+                [req.memberUserId]
+            );
+            if (accountControl.rowCount && accountControl.rows[0].status === 'suspended') {
+                return res.status(403).json({
+                    success: false,
+                    code: 'ACCOUNT_SUSPENDED',
+                    message: 'This Naija Poll Watch account is suspended. Contact the platform administrator for assistance.'
+                });
+            }
             req.memberEmail = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
             req.memberEmailVerified = payload.email_verified === true;
             next();
@@ -100,6 +111,21 @@ async function registerMemberProfileRoutes(app, getPool) {
         ADD COLUMN IF NOT EXISTS lga_code VARCHAR(2),
         ADD COLUMN IF NOT EXISTS ward_code VARCHAR(2),
         ADD COLUMN IF NOT EXISTS polling_unit_code VARCHAR(10)
+    `);
+
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS public.member_account_controls (
+            user_id TEXT PRIMARY KEY,
+            status VARCHAR(20) NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active','suspended')),
+            reason VARCHAR(1000),
+            updated_by TEXT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await pool.query(`
+        CREATE INDEX IF NOT EXISTS member_account_controls_status_idx
+        ON public.member_account_controls(status, updated_at DESC)
     `);
 
     console.log('MEMBER PROFILES TABLE: READY');
