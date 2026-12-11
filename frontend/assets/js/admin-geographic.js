@@ -304,6 +304,8 @@
   async function loadINECStates() {
     const select = $("puState");
     if (!select) return;
+    select.replaceChildren(new Option("Choose a state to load polling units", ""));
+    $("registerState").replaceChildren(new Option("Select state", ""));
     try {
       const response = await fetch("/api/geo/states", { cache: "no-store", credentials: "same-origin" });
       const result = await response.json();
@@ -320,8 +322,8 @@
         $("registerState").appendChild(registerOption);
       });
     } catch (error) {
-      $("puNotice").textContent = "Could not load the state list.";
-      $("registerNotice").textContent = "Could not load the electoral state list.";
+      $("puNotice").textContent = error.message || "Could not load the state list.";
+      $("registerNotice").textContent = error.message || "Could not load the electoral state list.";
     }
   }
 
