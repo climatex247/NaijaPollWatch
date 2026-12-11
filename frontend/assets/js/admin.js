@@ -1741,6 +1741,14 @@
     ].forEach(name => {
       $(`${name}Panel`).classList.toggle("command-hidden", name !== selected);
     });
+    if (selected === "map") {
+      const frame = $("adminMapFrame");
+      if (frame) {
+        frame.contentWindow?.postMessage({ type: "npw-map-resize" }, window.location.origin);
+        window.setTimeout(() => frame.contentWindow?.postMessage({ type: "npw-map-resize" }, window.location.origin), 150);
+        window.setTimeout(() => frame.contentWindow?.postMessage({ type: "npw-map-resize" }, window.location.origin), 500);
+      }
+    }
   }
 
   document.querySelectorAll("[data-tab]").forEach(button => {
