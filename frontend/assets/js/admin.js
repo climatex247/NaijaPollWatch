@@ -435,6 +435,10 @@
       ]);
       const rows = directory.members || [];
       const paginationData = directory.pagination || {};
+      if (rows.length) {
+        const photoData = await post('/api/members/profile/photos', { userIds: rows.map(member => member.user_id) });
+        rows.forEach(member => { member.profile_photo_url = photoData.photos?.[String(member.user_id)] || null; });
+      }
       const stats = statsData.stats || {};
       const statsBox = $("memberDirectoryStats");
       statsBox.replaceChildren();
@@ -445,6 +449,7 @@
         statsBox.appendChild(card);
       });
       table("memberDirectoryContent",[
+        {label:"Photo",value:x=>x.profile_photo_url || "No photo"},
         {label:"Membership ID",value:x=>x.membership_id},
         {label:"Full name",value:x=>x.full_name},
         {label:"Email",value:x=>x.email},
