@@ -228,6 +228,7 @@ async function startServer() {
     const authContext = await registerMemberProfileRoutes(app, () => pool);
     const { authenticate, getUserId } = authContext;
 
+    // Profile avatars are used by the authenticated messaging and community interfaces.
     const registerProfilePhotoRoutes = require('./profile-photo');
     registerProfilePhotoRoutes(app, { pool, authenticate, getUserId });
 
