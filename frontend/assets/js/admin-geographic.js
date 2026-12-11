@@ -126,9 +126,10 @@
     const select = $("stateFilter");
     const current = select.value;
 
-    const states = [...new Set(
-      reports.map(report => report.state).filter(Boolean)
-    )].sort();
+    const states = [...new Set([
+      ...state.states.map(item => item.name),
+      ...reports.map(report => report.state).filter(Boolean)
+    ])].sort();
 
     select.replaceChildren();
 
@@ -304,8 +305,12 @@
     const select = $("puState");
     if (!select) return;
     try {
-      const result = await fetch("/api/geo/states", { cache: "no-store" }).then(r => r.json());
-      state.states = result.states || [];
+      const response = await fetch("/api/geo/states", { cache: "no-store", credentials: "same-origin" });
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.states)) {
+        throw new Error(result.message || "The electoral state directory is unavailable.");
+      }
+      state.states = result.states;
       state.states.forEach(item => {
         const option = document.createElement("option");
         option.value = item.code;
@@ -322,7 +327,13 @@
 
   async function loadPollingUnits() {
     const stateId = $("puState").value;
-    if (!stateId) return;
+    if (!stateId) {
+      if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
+      state.pollingUnitLayer = null;
+      state.pollingUnits = [];
+      $("puNotice").textContent = "Choose a state to load its polling-unit register.";
+      return;
+    }
     const info = $("puNotice");
     info.textContent = "Loading INEC polling-unit register and available locator coordinates...";
     try {
@@ -330,6 +341,7 @@
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to load polling units.");
       state.pollingUnits = data.pollingUnits || [];
+      if (!Array.isArray(state.pollingUnits)) throw new Error("The polling-unit service returned an invalid list.");
       if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
       state.pollingUnitLayer = L.markerClusterGroup
         ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 55 })
@@ -371,12 +383,30 @@
       return;
     }
 
-    state.map = L.map("map").setView([20, 0], 2);
+    state.map = L.map("map", { preferCanvas: true }).setView([9.082, 8.6753], 6);
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
       attribution: "&copy; OpenStreetMap contributors"
     }).addTo(state.map);
+
+    // Leaflet needs a size refresh when this page is revealed inside the admin tab iframe.
+    const mapElement = $("map");
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(() => {
+        if (mapElement.clientWidth > 0 && mapElement.clientHeight > 0) {
+          state.map.invalidateSize({ pan: false });
+        }
+      });
+      observer.observe(mapElement);
+    }
+    window.addEventListener("message", event => {
+      if (event.origin === window.location.origin && event.data?.type === "npw-map-resize") {
+        state.map.invalidateSize({ pan: false });
+      }
+    });
+    window.addEventListener("resize", () => state.map.invalidateSize({ pan: false }));
+    requestAnimationFrame(() => state.map.invalidateSize({ pan: false }));
   }
 
   $("applyFilters").addEventListener("click", applyFilters);
@@ -395,9 +425,13 @@
     populateLGAs(state.reports);
   });
 
-  $("refreshMap").addEventListener("click", loadReports);
-  $("worldView").addEventListener("click", () => state.map.setView([20, 0], 2));
-  $("nigeriaView").addEventListener("click", () => state.map.setView([9.082, 8.6753], 6));
+  $("refreshMap").addEventListener("click", async () => {
+    await Promise.all([loadReports(), loadINECStates()]);
+    if (state.pollingUnits.length && $("puState").value) await loadPollingUnits();
+    state.map?.invalidateSize({ pan: false });
+  });
+  $("worldView").addEventListener("click", () => state.map?.setView([20, 0], 2));
+  $("nigeriaView").addEventListener("click", () => state.map?.setView([9.082, 8.6753], 6));
   $("puState").addEventListener("change", loadPollingUnits);
   $("toggleReportGPS").addEventListener("click", toggleSituationGPS);
   $("clearPU").addEventListener("click", () => {
