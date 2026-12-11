@@ -63,7 +63,7 @@
     get: path => request(path),
     post: (path, body) => request(path, {
       method: 'POST',
-      body: JSON.stringify(body)
+      body: (typeof FormData !== 'undefined' && body instanceof FormData) ? body : JSON.stringify(body)
     }),
     patch: (path, body) => request(path, {
       method: 'PATCH',
