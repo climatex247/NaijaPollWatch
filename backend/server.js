@@ -228,6 +228,9 @@ async function startServer() {
     const authContext = await registerMemberProfileRoutes(app, () => pool);
     const { authenticate, getUserId } = authContext;
 
+    const registerProfilePhotoRoutes = require('./profile-photo');
+    registerProfilePhotoRoutes(app, { pool, authenticate, getUserId });
+
     const registerObserverVerificationRoutes = require('./observer-verification');
     registerObserverVerificationRoutes(app, { pool, authenticate, getUserId });
 
