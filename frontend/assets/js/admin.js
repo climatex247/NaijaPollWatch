@@ -444,7 +444,7 @@
       const stats = statsData.stats || {};
       const statsBox = $("memberDirectoryStats");
       statsBox.replaceChildren();
-      [["Total members",stats.total],["Email verified",stats.active],["Awaiting email verification",stats.pending]].forEach(([label,value]) => {
+      [["Total members",stats.total],["Email verified",stats.active],["Awaiting email verification",stats.pending],["Suspended accounts",stats.suspended]].forEach(([label,value]) => {
         const card = document.createElement("article");
         card.className = "command-card";
         card.append(make("span",label),make("strong",number(value)));
