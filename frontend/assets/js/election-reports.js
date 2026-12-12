@@ -29,15 +29,31 @@
   };
 
 
+  const locationVersions = new WeakMap();
+
+  function invalidateLocationLoad(select) {
+    locationVersions.set(select, (locationVersions.get(select) || 0) + 1);
+  }
+
   async function loadOptions(url, select, label, key) {
+    invalidateLocationLoad(select);
+    const version = locationVersions.get(select);
     select.disabled = true;
     select.replaceChildren(new Option('Loading…', ''));
-    const data = await window.NPW_API.get(url);
-    const items = data[key] || [];
-    select.replaceChildren(new Option(label, ''));
-    for (const item of items) select.add(new Option(item.name, item.code));
-    select.disabled = items.length === 0;
-    if (!items.length) select.replaceChildren(new Option('No options available', ''));
+    try {
+      const data = await window.NPW_API.get(url);
+      if (locationVersions.get(select) !== version) return;
+      const items = data[key] || [];
+      select.replaceChildren(new Option(label, ''));
+      for (const item of items) select.add(new Option(item.name, item.code));
+      select.disabled = items.length === 0;
+      if (!items.length) select.replaceChildren(new Option('No options available', ''));
+    } catch (error) {
+      if (locationVersions.get(select) !== version) return;
+      select.replaceChildren(new Option('Unable to load — refresh and retry', ''));
+      select.disabled = true;
+      throw error;
+    }
   }
 
   async function loadStates() {
@@ -55,6 +71,9 @@
   const pollingSelect = document.getElementById('pollingUnit');
 
   stateSelect.addEventListener('change', async () => {
+    invalidateLocationLoad(lgaSelect);
+    invalidateLocationLoad(wardSelect);
+    invalidateLocationLoad(pollingSelect);
     lgaSelect.replaceChildren(new Option('Select LGA', ''));
     wardSelect.replaceChildren(new Option('Select LGA first', ''));
     pollingSelect.replaceChildren(new Option('Select ward first', ''));
@@ -66,6 +85,8 @@
   });
 
   lgaSelect.addEventListener('change', async () => {
+    invalidateLocationLoad(wardSelect);
+    invalidateLocationLoad(pollingSelect);
     wardSelect.replaceChildren(new Option('Select ward', ''));
     pollingSelect.replaceChildren(new Option('Select ward first', ''));
     wardSelect.disabled = pollingSelect.disabled = true;
@@ -77,6 +98,7 @@
   });
 
   wardSelect.addEventListener('change', async () => {
+    invalidateLocationLoad(pollingSelect);
     pollingSelect.replaceChildren(new Option('Select polling unit', ''));
     pollingSelect.disabled = true;
     if (!stateSelect.value || !lgaSelect.value || !wardSelect.value) return;
