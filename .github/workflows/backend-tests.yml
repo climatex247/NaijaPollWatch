@@ -1,0 +1,45 @@
+name: Backend tests
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: npw
+          POSTGRES_PASSWORD: npw_test_password
+          POSTGRES_DB: npw_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U npw -d npw_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://npw:npw_test_password@localhost:5432/npw_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend dependencies and synchronize the existing lockfile
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+      - name: Run unit and PostgreSQL integration tests
+        working-directory: backend
+        run: npm test
