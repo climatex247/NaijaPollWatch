@@ -58,7 +58,7 @@ test('polling-unit map endpoint returns the real hierarchy and only valid suppli
     });
 
     const origin = 'http://127.0.0.1:' + server.address().port;
-    const response = await fetch(origin + '/api/geo/polling-units-map?stateId=1');
+    const response = await originalFetch(origin + '/api/geo/polling-units-map?stateId=1');
     assert.equal(response.status, 200);
     const data = await response.json();
 
@@ -82,7 +82,7 @@ test('polling-unit map rejects unknown state identifiers without fabricating dat
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => server.close(resolve)));
 
-    const response = await fetch(
+    const response = await globalThis.fetch(
         'http://127.0.0.1:' + server.address().port +
         '/api/geo/polling-units-map?stateId=999'
     );
