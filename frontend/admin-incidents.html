@@ -135,6 +135,7 @@ const $ = id => document.getElementById(id);
 let selectedReference = null;
 
 async function token() {
+    if (window.NPW_AUTH_READY) await window.NPW_AUTH_READY;
     if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
         const value = await window.NPW_AUTH.getJWTToken();
         if (value) return value;
