@@ -229,17 +229,40 @@ function registerGeoRoutes(app) {
             }
 
             const base = 'https://raw.githubusercontent.com/kcemenike/find-my-polling-unit/main/inec_scraped/';
-            const [hierarchyResponse, coordsResponse] = await Promise.all([
-                fetch(base + `state_${stateId}_${slug}.json`),
-                fetch(base + `state_${stateId}_${slug}_coords.json`)
-            ]);
+            const hierarchyUrl = base + `state_${stateId}_${slug}.json`;
+            const coordinatesUrl = base + `state_${stateId}_${slug}_coords.json`;
 
-            if (!hierarchyResponse.ok) {
-                throw new Error('INEC polling-unit register is temporarily unavailable.');
+            // The hierarchy is essential; the coordinate companion is optional.
+            // A temporary failure to fetch coordinates must never hide the polling-unit list.
+            async function fetchJsonWithRetry(url, attempts = 3) {
+                let lastError;
+                for (let attempt = 0; attempt < attempts; attempt++) {
+                    try {
+                        const response = await fetch(url, {
+                            signal: AbortSignal.timeout(15000),
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        if (!response.ok) {
+                            throw new Error(`Source returned HTTP ${response.status}`);
+                        }
+                        return await response.json();
+                    } catch (error) {
+                        lastError = error;
+                        if (attempt < attempts - 1) {
+                            await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+                        }
+                    }
+                }
+                throw lastError || new Error('Source request failed.');
             }
 
-            const hierarchy = await hierarchyResponse.json();
-            const coordinates = coordsResponse.ok ? await coordsResponse.json() : {};
+            const hierarchy = await fetchJsonWithRetry(hierarchyUrl);
+            let coordinates = {};
+            try {
+                coordinates = await fetchJsonWithRetry(coordinatesUrl, 2);
+            } catch (error) {
+                console.warn('INEC polling-unit coordinates unavailable; returning the full register without map pins:', error.message);
+            }
             const units = [];
 
             for (const lga of hierarchy.lgas || []) {
