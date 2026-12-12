@@ -201,6 +201,7 @@ function dateText(value) {
 let incidentMap = null;
 let incidentMarkerLayer = null;
 let pollingUnitLayer = null;
+let pollingUnitRequestVersion = 0;
 
 function initIncidentMap() {
     if (incidentMap) return true;
@@ -316,6 +317,7 @@ async function loadStateFilter() {
 
 async function showPollingUnits() {
     if (!initIncidentMap()) return;
+    const requestVersion = ++pollingUnitRequestVersion;
     const selected = $('filterState').selectedOptions[0];
     const stateId = selected && selected.dataset.inecStateId;
     if (!stateId) {
@@ -330,6 +332,7 @@ async function showPollingUnits() {
     try {
         const response = await fetch('/api/geo/polling-units-map?stateId=' + encodeURIComponent(stateId));
         const data = await response.json();
+        if (requestVersion !== pollingUnitRequestVersion) return;
         if (!response.ok || data.success === false) throw new Error(data.message || 'Polling-unit map data is unavailable.');
 
         const bounds = [];
@@ -360,9 +363,9 @@ async function showPollingUnits() {
             '. ' + (data.unmapped || 0) + ' have no supplied coordinates. Source: ' +
             (data.source || 'INEC CVR locator dataset') + '.';
     } catch (error) {
-        $('pollingUnitSummary').textContent = error.message;
+        if (requestVersion === pollingUnitRequestVersion) $('pollingUnitSummary').textContent = error.message;
     } finally {
-        $('showPollingUnits').disabled = false;
+        if (requestVersion === pollingUnitRequestVersion) $('showPollingUnits').disabled = false;
     }
 }
 
@@ -514,8 +517,16 @@ $('saveStatus').addEventListener('click', async () => {
 });
 
 $('showPollingUnits').addEventListener('click', showPollingUnits);
-$('clearPollingUnits').addEventListener('click', () => {
+$('filterState').addEventListener('change', () => {
+    pollingUnitRequestVersion++;
     if (pollingUnitLayer) pollingUnitLayer.clearLayers();
+    $('showPollingUnits').disabled = false;
+    $('pollingUnitSummary').textContent = 'State changed. Load polling units for the selected state.';
+});
+$('clearPollingUnits').addEventListener('click', () => {
+    pollingUnitRequestVersion++;
+    if (pollingUnitLayer) pollingUnitLayer.clearLayers();
+    $('showPollingUnits').disabled = false;
     $('pollingUnitSummary').textContent = 'Polling-unit markers hidden.';
 });
 $('loadButton').addEventListener('click', loadIncidents);
