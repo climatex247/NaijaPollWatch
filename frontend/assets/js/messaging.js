@@ -9,6 +9,23 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=te
 function status(msg){$('messageStatus').textContent=msg||'';}
 function switchTab(tab){['chats','friends','requests','find'].forEach(t=>{$(t+'Panel').hidden=t!==tab;document.querySelector('[data-tab="'+t+'"]').classList.toggle('active',t===tab);});if(tab==='friends'||tab==='requests')loadFriends();}
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+$('newConversation').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const input=$('participantId'),participantId=input.value.trim();
+ if(!participantId){status('Enter a valid member ID.');return;}
+ const button=e.submitter;
+ if(button)button.disabled=true;
+ try{
+  const result=await NPW_API.post('/api/messages/conversations',{participantId});
+  if(!result.conversationId)throw new Error('The server did not return a conversation.');
+  input.value='';
+  await loadConversations();
+  switchTab('chats');
+  await openConversation(result.conversationId,'Conversation');
+  status('Conversation ready. You can now send a message.');
+ }catch(error){status(error.message||'Could not start the conversation.');}
+ finally{if(button)button.disabled=false;}
+});
 async function loadConversations(){
  try{const d=await NPW_API.get('/api/messages/conversations');conversations=d.conversations||[];currentUserId=d.currentUserId||currentUserId;await loadAvatarUrls(conversations.map(x=>x.other_user_id));const list=$('conversationList');list.replaceChildren();if(!conversations.length){list.textContent='No conversations yet. Find a member and send a friend request to connect.';return;}
  conversations.forEach(c=>{const item=node('button','','conversation');item.type='button';item.append(avatar(c.other_user_id,c.other_member_name),node('span',(c.other_member_name||'Member')+' · '+(c.last_message||'Conversation started')));if(c.id===activeConversation)item.classList.add('active');item.addEventListener('click',()=>openConversation(c.id,c.other_member_name));list.append(item);});
