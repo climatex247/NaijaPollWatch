@@ -46,6 +46,7 @@ button{background:#0c477e;color:white;border:0;cursor:pointer}button:disabled{op
 'use strict';
 const $=id=>document.getElementById(id);
 const inecStateOrder=['abia','adamawa','akwa-ibom','anambra','bauchi','bayelsa','benue','borno','cross-river','delta','ebonyi','edo','ekiti','enugu','fct','gombe','imo','jigawa','kaduna','kano','katsina','kebbi','kogi','kwara','lagos','nasarawa','niger','ogun','ondo','osun','oyo','plateau','rivers','sokoto','taraba','yobe','zamfara'];
+const stateAliases={'federal capital territory':'fct','fct':'fct','akwa ibom':'akwa-ibom','cross river':'cross-river'};
 const map=L.map('map').setView([9.2,8.0],6);
 const base=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
 base.on('tileerror',()=>setStatus('Map tiles could not load. Check your internet connection or try again later.'));
@@ -101,7 +102,7 @@ async function loadIncidents(){
 async function loadUnits(){
  unitsLayer.clearLayers();$('unitCount').textContent='0';$('mappedCount').textContent='0';
  if(!selectedStateId){return}
- const selected=states.find(s=>String(s.code)===String(selectedStateId));const stateId=selected?inecStateOrder.indexOf(selected.name.toLowerCase().replaceAll(' ','-'))+1:0;if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register.');const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
+ const selected=states.find(s=>String(s.code)===String(selectedStateId));const stateName=selected?selected.name.toLowerCase().trim():'';const normalizedState=stateAliases[stateName]||stateName.replaceAll(' ','-');const stateId=selected?inecStateOrder.indexOf(normalizedState)+1:0;if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register.');const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
  const list=d.pollingUnits||[];let mapped=0;const bounds=[];
  list.forEach(p=>{
   const lat=Number(p.latitude),lng=Number(p.longitude);
