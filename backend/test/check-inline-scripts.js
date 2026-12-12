@@ -13,10 +13,10 @@ const htmlFiles = [
 let checked = 0;
 for (const filename of htmlFiles) {
     const html = fs.readFileSync(filename, 'utf8');
-    const scripts = html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi);
+    const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi);
 
     for (const match of scripts) {
-        if (/\\bsrc\\s*=/.test(match[1])) continue;
+        if (/\bsrc\s*=/.test(match[1])) continue;
         const source = match[2].trim();
         if (!source) continue;
         new vm.Script(source, { filename: filename + ':inline-script-' + (++checked) });
