@@ -248,8 +248,8 @@ async function api(url, options = {}) {
 }
 
 
-async function geoApi(url) {
-    const response = await fetch(url);
+async function geoApi(url, options = {}) {
+    const response = await fetch(url, options);
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.success === false) {
@@ -281,6 +281,18 @@ function optionValues(item) {
         item.polling_unit_name ?? item.description;
 
     return [value ?? label, label ?? value];
+}
+
+const locationVersions = new WeakMap();
+
+function invalidateLocationLoad(select) {
+    const next = (locationVersions.get(select) || 0) + 1;
+    locationVersions.set(select, next);
+    return next;
+}
+
+function isCurrentLocationLoad(select, version) {
+    return locationVersions.get(select) === version;
 }
 
 function fillSelect(select, items, placeholder) {
@@ -324,6 +336,9 @@ async function loadStates() {
 
 $('stateCode').addEventListener('change', async () => {
     const state = $('stateCode').value;
+    const lgaVersion = invalidateLocationLoad($('lgaCode'));
+    invalidateLocationLoad($('wardCode'));
+    invalidateLocationLoad($('pollingUnitCode'));
     fillSelect($('lgaCode'), [], t('select_lga'));
     fillSelect($('wardCode'), [], t('select_ward'));
     fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
@@ -331,23 +346,27 @@ $('stateCode').addEventListener('change', async () => {
 
     try {
         const data = await geoApi('/api/geo/lgas?stateCode=' + encodeURIComponent(state));
+        if (!isCurrentLocationLoad($('lgaCode'), lgaVersion)) return;
         fillSelect($('lgaCode'), rowsFrom(data,'lgas'), t('select_lga'));
     } catch (error) {
-        showMessage(error.message, 'error');
+        if (isCurrentLocationLoad($('lgaCode'), lgaVersion)) showMessage(error.message, 'error');
     }
 });
 
 $('lgaCode').addEventListener('change', async () => {
     const lga = $('lgaCode').value;
+    const wardVersion = invalidateLocationLoad($('wardCode'));
+    invalidateLocationLoad($('pollingUnitCode'));
     fillSelect($('wardCode'), [], t('select_ward'));
     fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
     if (!lga) return;
 
     try {
         const data = await geoApi('/api/geo/wards?stateCode=' + encodeURIComponent($('stateCode').value) + '&lgaCode=' + encodeURIComponent(lga));
+        if (!isCurrentLocationLoad($('wardCode'), wardVersion)) return;
         fillSelect($('wardCode'), rowsFrom(data,'wards'), t('select_ward'));
     } catch (error) {
-        showMessage(error.message, 'error');
+        if (isCurrentLocationLoad($('wardCode'), wardVersion)) showMessage(error.message, 'error');
     }
 });
 
@@ -355,15 +374,17 @@ $('wardCode').addEventListener('change', async () => {
     const state = $('stateCode').value;
     const lga = $('lgaCode').value;
     const ward = $('wardCode').value;
+    const pollingVersion = invalidateLocationLoad($('pollingUnitCode'));
     fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
     if (!state || !lga || !ward) return;
 
     try {
         const params = new URLSearchParams({stateCode:state,lgaCode:lga,wardCode:ward});
         const data = await geoApi('/api/geo/polling-units?' + params);
+        if (!isCurrentLocationLoad($('pollingUnitCode'), pollingVersion)) return;
         fillSelect($('pollingUnitCode'), rowsFrom(data,'pollingUnits'), t('select_polling_unit'));
     } catch (error) {
-        showMessage(error.message, 'error');
+        if (isCurrentLocationLoad($('pollingUnitCode'), pollingVersion)) showMessage(error.message, 'error');
     }
 });
 
@@ -400,14 +421,29 @@ $('gpsButton').addEventListener('click', async () => {
     button.textContent = t('submitting');
 
     try {
+        const location = {
+            stateCode: $('stateCode').value,
+            lgaCode: $('lgaCode').value,
+            wardCode: $('wardCode').value,
+            pollingUnitCode: $('pollingUnitCode').value
+        };
+        const selectedLocationCount = Object.values(location).filter(Boolean).length;
+        if (selectedLocationCount > 0 && selectedLocationCount < 4) {
+            throw new Error('Complete the location selection from State through Polling Unit, or clear the location fields and submit with GPS only.');
+        }
+        if (selectedLocationCount === 4) {
+            await geoApi('/api/geo/validate', {
+                method: 'POST',
+                headers: {'Content-Type':'application/json'},
+                body: JSON.stringify(location)
+            });
+        }
+
         const payload = {
             incidentType: $('incidentType').value,
             title: $('title').value.trim(),
             description: $('description').value.trim(),
-            stateCode: $('stateCode').value,
-            lgaCode: $('lgaCode').value,
-            wardCode: $('wardCode').value,
-            pollingUnitCode: $('pollingUnitCode').value,
+            ...location,
             occurredAt: new Date($('occurredAt').value).toISOString(),
             severity: $('severity').value,
             latitude,
