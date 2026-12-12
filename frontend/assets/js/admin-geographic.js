@@ -169,32 +169,49 @@
     select.value = states.includes(current) ? current : "";
   }
 
-  function populateLGAs(reports) {
+  let lgaDirectoryRequest = 0;
+
+  async function populateLGAs(reports) {
     const select = $("lgaFilter");
     const current = select.value;
-    const selectedState = $("stateFilter").value;
+    const selectedStateName = $("stateFilter").value;
+    const requestId = ++lgaDirectoryRequest;
+    let lgas = [];
 
-    const lgas = [...new Set(
-      reports
-        .filter(report => !selectedState || report.state === selectedState)
-        .map(report => report.local_government || report.lga)
-        .filter(Boolean)
-    )].sort();
+    const selectedState = state.states.find(item => item.name === selectedStateName);
+    if (selectedState) {
+      try {
+        const response = await apiFetch("/api/geo/lgas?stateCode=" + encodeURIComponent(selectedState.code));
+        const data = await response.json();
+        if (!response.ok || !data.success || !Array.isArray(data.lgas)) {
+          throw new Error(data.message || "Could not load the complete LGA directory.");
+        }
+        lgas = data.lgas.map(item => item.name).filter(Boolean);
+      } catch (error) {
+        lgas = reports
+          .filter(report => report.state === selectedStateName)
+          .map(report => report.local_government || report.lga)
+          .filter(Boolean);
+        notice("The full LGA directory could not be reached; showing LGAs present in reports.", true);
+      }
+    } else if (!selectedStateName) {
+      lgas = reports.map(report => report.local_government || report.lga).filter(Boolean);
+    }
+
+    lgas = [...new Set(lgas)].sort();
+    if (requestId !== lgaDirectoryRequest) return;
 
     select.replaceChildren();
-
     const all = document.createElement("option");
     all.value = "";
     all.textContent = "All LGAs";
     select.appendChild(all);
-
     lgas.forEach(name => {
       const option = document.createElement("option");
       option.value = name;
       option.textContent = name;
       select.appendChild(option);
     });
-
     select.value = lgas.includes(current) ? current : "";
   }
 
@@ -539,8 +556,9 @@
     applyFilters();
   });
 
-  $("stateFilter").addEventListener("change", () => {
-    populateLGAs(state.reports);
+  $("stateFilter").addEventListener("change", async () => {
+    await populateLGAs(state.reports);
+    applyFilters();
   });
 
   $("refreshMap").addEventListener("click", async () => {

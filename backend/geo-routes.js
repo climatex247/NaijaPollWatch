@@ -221,27 +221,32 @@ function registerGeoRoutes(app) {
         try {
             const requestedState = String(req.query.stateId || '').trim();
             const knownStates = geo.states();
-            // The reference hierarchy uses state codes; the public INEC mirror
-            // uses numeric file IDs. Accept either and resolve to the mirror ID.
-            let stateId = requestedState.replace(/^0+(?=\\d)/, '');
+            // Accept both the reference directory's state code and numeric INEC mirror ID.
+            let stateId = requestedState.replace(/^0+(?=[0-9])/, '');
+            let resolvedState = knownStates.find(item =>
+                String(item.code || '').toLowerCase() === requestedState.toLowerCase()
+                || String(item.id || '').toLowerCase() === requestedState.toLowerCase()
+            );
             let slug = inecStateFiles[stateId];
-            if (!slug && requestedState) {
-                const selectedState = knownStates.find(item =>
-                    String(item.code).toLowerCase() === requestedState.toLowerCase()
-                    || String(item.id || '').toLowerCase() === requestedState.toLowerCase()
+            if (!slug && resolvedState) {
+                const normalizedName = String(resolvedState.name || '')
+                    .toLowerCase().replace(/[^a-z]/g, '');
+                const match = Object.entries(inecStateFiles).find(([, fileSlug]) =>
+                    fileSlug.replace(/[^a-z]/g, '') === normalizedName
+                    || (fileSlug === 'fct' && /federalcapitalterritory|abuja/.test(normalizedName))
                 );
-                if (selectedState) {
-                    const normalizedName = String(selectedState.name || '')
-                        .toLowerCase().replace(/[^a-z]/g, '');
-                    const match = Object.entries(inecStateFiles).find(([, fileSlug]) =>
-                        fileSlug.replace(/[^a-z]/g, '') === normalizedName
-                        || (fileSlug === 'fct' && /federalcapitalterritory|abuja/.test(normalizedName))
-                    );
-                    if (match) {
-                        stateId = match[0];
-                        slug = match[1];
-                    }
+                if (match) {
+                    stateId = match[0];
+                    slug = match[1];
                 }
+            }
+            if (!resolvedState && slug) {
+                const normalizedSlug = slug.replace(/[^a-z]/g, '');
+                resolvedState = knownStates.find(item => {
+                    const normalizedName = String(item.name || '').toLowerCase().replace(/[^a-z]/g, '');
+                    return normalizedName === normalizedSlug
+                        || (normalizedSlug === 'fct' && /federalcapitalterritory|abuja/.test(normalizedName));
+                });
             }
             if (!slug) {
                 return res.status(400).json({ success: false, message: 'Select a valid INEC state.' });
@@ -324,7 +329,9 @@ function registerGeoRoutes(app) {
                 // the public mirror is unavailable. The bundled INEC geography
                 // package supplies names and hierarchy, but not map coordinates.
                 console.warn('INEC CVR mirror unavailable; using bundled polling-unit register:', sourceError.message);
-                const state = geo.states().find(item => Number(item.code) === Number(stateId));
+                const state = resolvedState || knownStates.find(item =>
+                    String(item.code || '') === String(stateId)
+                );
                 if (!state) throw sourceError;
                 stateName = state.name;
 
