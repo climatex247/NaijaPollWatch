@@ -1,4 +1,4 @@
-/* Deployment marker: keep backend-root Render auto-deploy aware of frontend static-page changes. */
+/* Deployment marker: publish the messaging conversation fix and frontend assets from the backend-root Render service. */
 const path = require('path');
 
 require('dotenv').config({
