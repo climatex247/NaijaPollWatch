@@ -21,6 +21,21 @@
     return token;
   }
 
+  async function fetchWithRetry(url, options) {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await fetch(url, options);
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) {
+          await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+        }
+      }
+    }
+    throw new Error('Cannot reach the Naija Poll Watch server. Check your connection and try again.');
+  }
+
   async function request(path, options = {}) {
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers = {
@@ -31,7 +46,7 @@
     let token = await getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const send = () => fetch(`${API_BASE}${path}`, {
+    const send = () => fetchWithRetry(`${API_BASE}${path}`, {
       ...options,
       headers: { ...headers },
       credentials: 'include',
