@@ -27,6 +27,7 @@
     states: [],
     pollingUnitLayer: null,
     pollingUnits: [],
+    unitMarkers: [],
     roadRouteLayer: null,
     situationMarkers: [],
     situationLayerVisible: false
@@ -355,6 +356,7 @@
       if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
       state.pollingUnitLayer = null;
       state.pollingUnits = [];
+      state.unitMarkers = [];
       $("puNotice").textContent = "Choose a state to load its polling-unit register.";
       return;
     }
@@ -372,6 +374,7 @@
         : L.layerGroup();
 
       const bounds = [];
+      state.unitMarkers = [];
       state.pollingUnits.forEach(unit => {
         if (unit.latitude == null || unit.longitude == null) return;
         const marker = L.circleMarker([unit.latitude, unit.longitude], {
@@ -436,6 +439,7 @@
         popup.append(title, details, source, directions);
         marker.bindPopup(popup);
         marker.addTo(state.pollingUnitLayer);
+        state.unitMarkers.push({ unit, marker });
         bounds.push([unit.latitude, unit.longitude]);
       });
       state.pollingUnitLayer.addTo(state.map);
@@ -448,6 +452,22 @@
     } catch (error) {
       info.textContent = error.message || "Unable to load INEC polling units.";
     }
+  }
+
+  const puSearch = $("puSearch");
+  if (puSearch) {
+    puSearch.addEventListener("input", () => {
+      const query = puSearch.value.trim().toLowerCase();
+      if (!query) return;
+      const match = state.unitMarkers.find(({ unit }) =>
+        [unit.name, unit.code, unit.id, unit.ward, unit.lga]
+          .some(value => String(value || "").toLowerCase().includes(query))
+      );
+      if (!match) return;
+      state.map.setView([match.unit.latitude, match.unit.longitude], 16);
+      match.marker.openPopup();
+      $("puNotice").textContent = "Located: " + match.unit.name + " · " + match.unit.ward + " · " + match.unit.lga;
+    });
   }
 
   function initializeMap() {
