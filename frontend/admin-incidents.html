@@ -302,7 +302,7 @@ async function loadStateFilter() {
             const option = document.createElement('option');
             option.value = String(state.code);
             option.textContent = state.name;
-            const normalized = String(state.name || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\\s+/g, ' ').trim();
+            const normalized = String(state.name || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
             option.dataset.inecStateId = INEC_STATE_IDS[normalized] || '';
             select.appendChild(option);
         });
