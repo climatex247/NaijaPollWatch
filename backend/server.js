@@ -1,3 +1,4 @@
+/* Deployment marker: keep backend-root Render auto-deploy aware of frontend static-page changes. */
 const path = require('path');
 
 require('dotenv').config({
