@@ -6,6 +6,11 @@ services:
     region: frankfurt
     branch: main
     rootDir: backend
+    buildFilter:
+      paths:
+        - backend/**
+        - frontend/**
+        - render.yaml
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health
