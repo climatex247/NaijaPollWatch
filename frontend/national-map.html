@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>National Map | Naija Poll Watch</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#172033;font:15px Arial,sans-serif}
+header{background:#092d55;color:#fff;padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:21px;margin:0}header p{margin:6px 0 0;color:#d2e0ef;font-size:13px}
+header a{color:#fff}main{max-width:1500px;margin:20px auto;padding:0 14px}
+.panel{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 3px 14px #14243a12}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#40536c}
+select,button{padding:11px 12px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff}
+button{background:#0c477e;color:white;border:0;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+#map{height:min(70vh,720px);min-height:430px;border-radius:10px;background:#e8eef5}
+.status{font-size:13px;color:#52657d;margin:10px 0 0;line-height:1.5}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:12px}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+.stats{display:flex;gap:20px;flex-wrap:wrap;font-size:13px;color:#52657d}.stats strong{color:#102e50}
+.note{font-size:12px;color:#66768a;line-height:1.5}
+@media(max-width:600px){#map{height:62vh;min-height:390px}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<header><div><h1>🇳🇬 NAIJA POLL WATCH</h1><p>National Polling Unit & Incident Map</p></div><a href="/admin-situation.html">Back to Command Centre</a></header>
+<main>
+<section class="panel">
+ <div class="controls">
+  <label>State<select id="state"><option value="">All Nigeria</option></select></label>
+  <label>Map layer<select id="layer"><option value="both">Polling units + incidents</option><option value="incidents">Incidents only</option><option value="units">Polling units only</option></select></label>
+  <button id="refresh">Refresh map</button>
+  <button id="locate" type="button">Use my location</button>
+ </div>
+ <p class="status" id="status" role="status">Loading map services…</p>
+ <div class="stats"><span>Polling units loaded: <strong id="unitCount">0</strong></span><span>Units with coordinates: <strong id="mappedCount">0</strong></span><span>Incidents plotted: <strong id="incidentCount">0</strong></span></div>
+ <div class="legend"><span><i class="dot" style="background:#1769aa"></i>Polling unit</span><span><i class="dot" style="background:#d62828"></i>Critical/high incident</span><span><i class="dot" style="background:#e99b22"></i>Other incident</span><span><i class="dot" style="background:#16845d"></i>Your location</span></div>
+</section>
+<section class="panel"><div id="map" aria-label="Interactive OpenStreetMap of Nigeria"></div><p class="note">Map © OpenStreetMap contributors. Polling-unit locations are drawn only where source coordinates are available. Unverified or missing coordinates are not invented. Incident markers are visible only to authorized administrators.</p></section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/auth-client.js"></script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const stateIds=['abia','adamawa','akwa-ibom','anambra','bauchi','bayelsa','benue','borno','cross-river','delta','ebonyi','edo','ekiti','enugu','fct','gombe','imo','jigawa','kaduna','kano','katsina','kebbi','kogi','kwara','lagos','nasarawa','niger','ogun','ondo','osun','oyo','plateau','rivers','sokoto','taraba','yobe','zamfara'];
+const map=L.map('map').setView([9.2,8.0],6);
+const base=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+base.on('tileerror',()=>setStatus('Map tiles could not load. Check your internet connection or try again later.'));
+base.addTo(map);
+const unitsLayer=L.layerGroup().addTo(map),incidentsLayer=L.layerGroup().addTo(map),userLayer=L.layerGroup().addTo(map);
+let states=[],incidents=[],selectedStateId='';
+function setStatus(s){$('status').textContent=s}
+function token(){
+ if(window.NPW_AUTH&&typeof window.NPW_AUTH.getJWTToken==='function') return window.NPW_AUTH.getJWTToken();
+ return Promise.resolve(sessionStorage.getItem('npw_token')||sessionStorage.getItem('accessToken')||localStorage.getItem('npw_token')||localStorage.getItem('accessToken')||localStorage.getItem('authToken')||localStorage.getItem('token')||'');
+}
+async function request(url,auth){
+ const headers={};if(auth){const t=await token();if(!t)throw new Error('Please sign in with an administrator account to view incident markers.');headers.Authorization='Bearer '+t;}
+ const response=await fetch(url,{headers,credentials:'same-origin'});
+ const data=await response.json().catch(()=>({message:'Invalid server response'}));
+ if(!response.ok)throw new Error(data.message||('Request failed ('+response.status+')'));
+ return data;
+}
+function safePopup(title,rows){
+ const box=document.createElement('div');const h=document.createElement('strong');h.textContent=title;box.appendChild(h);
+ rows.forEach(([label,value])=>{const p=document.createElement('p');p.style.margin='5px 0';const b=document.createElement('b');b.textContent=label+': ';p.append(b,document.createTextNode(value==null||value===''?'Not provided':String(value)));box.appendChild(p)});
+ return box;
+}
+function marker(lat,lng,color,title,rows,layer){
+ const m=L.circleMarker([lat,lng],{radius:6,color,fillColor:color,fillOpacity:.85,weight:1});
+ m.bindPopup(safePopup(title,rows));m.addTo(layer);return m;
+}
+function refreshLayerVisibility(){
+ const layer=$('layer').value;
+ if(map.hasLayer(unitsLayer))map.removeLayer(unitsLayer);
+ if(map.hasLayer(incidentsLayer))map.removeLayer(incidentsLayer);
+ if(layer!=='incidents')unitsLayer.addTo(map);
+ if(layer!=='units')incidentsLayer.addTo(map);
+}
+async function loadStates(){
+ const d=await request('/api/geo/states',false);states=d.states||[];
+ states.forEach(s=>{const o=document.createElement('option');o.value=String(stateIds.indexOf(String(s.name).toLowerCase().replaceAll(' ','-'))+1);o.textContent=s.name;$('state').appendChild(o)});
+}
+async function loadIncidents(){
+ incidentsLayer.clearLayers();incidents=[];
+ const d=await request('/api/incidents?limit=1000&offset=0',true);incidents=d.incidents||[];
+ let plotted=0;
+ incidents.forEach(i=>{
+  const lat=Number(i.latitude),lng=Number(i.longitude);
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat < -90||lat>90||lng < -180||lng>180)return;
+  if(selectedStateId){
+   const state=states.find(s=>String(s.code)===String(i.state_code));
+   if(state&&state.name.toLowerCase()!==states[Number(selectedStateId)-1]?.name.toLowerCase())return;
+  }
+  const serious=['critical','high'].includes(String(i.severity).toLowerCase());
+  marker(lat,lng,serious?'#d62828':'#e99b22',i.title||'Election incident',[
+   ['Reference',i.incident_reference],['Type',i.incident_type],['Severity',i.severity],['Status',i.status],['State code',i.state_code],['LGA code',i.lga_code],['Ward code',i.ward_code],['Polling unit code',i.polling_unit_code],['Occurred',i.occurred_at],['Description',i.description]
+  ],incidentsLayer);plotted++;
+ });
+ $('incidentCount').textContent=plotted;
+}
+async function loadUnits(){
+ unitsLayer.clearLayers();$('unitCount').textContent='0';$('mappedCount').textContent='0';
+ if(!selectedStateId){return}
+ const d=await request('/api/geo/polling-units-map?stateId='+encodeURIComponent(selectedStateId),false);
+ const list=d.pollingUnits||[];let mapped=0;const bounds=[];
+ list.forEach(p=>{
+  const lat=Number(p.latitude),lng=Number(p.longitude);
+  if(p.latitude===null||p.longitude===null||!Number.isFinite(lat)||!Number.isFinite(lng))return;
+  marker(lat,lng,'#1769aa',p.name||'Polling unit',[['Code',p.code],['LGA',p.lga],['Ward',p.ward],['Coordinates source',p.coordinateSource]],unitsLayer);
+  mapped++;bounds.push([lat,lng]);
+ });
+ $('unitCount').textContent=list.length;$('mappedCount').textContent=mapped;
+ if(bounds.length)map.fitBounds(bounds,{padding:[25,25],maxZoom:12});
+}
+async function refresh(){
+ $('refresh').disabled=true;setStatus('Loading polling-unit and incident information…');
+ try{
+  await loadIncidents();
+  await loadUnits();
+  refreshLayerVisibility();
+  setStatus('Map updated. '+incidents.length+' incident records retrieved. Only incidents with valid GPS coordinates appear as markers.');
+ }catch(e){setStatus(e.message);console.error(e)}
+ finally{$('refresh').disabled=false}
+}
+$('state').addEventListener('change',async()=>{selectedStateId=$('state').value;await refresh();if(!selectedStateId)map.setView([9.2,8],6)});
+$('layer').addEventListener('change',refreshLayerVisibility);
+$('refresh').addEventListener('click',refresh);
+$('locate').addEventListener('click',()=>{
+ if(!navigator.geolocation){setStatus('This browser does not support GPS.');return}
+ setStatus('Requesting your GPS location…');
+ navigator.geolocation.getCurrentPosition(pos=>{
+  userLayer.clearLayers();const lat=pos.coords.latitude,lng=pos.coords.longitude;
+  L.circleMarker([lat,lng],{radius:9,color:'#16845d',fillColor:'#16845d',fillOpacity:1}).bindPopup('Your current device location').addTo(userLayer).openPopup();
+  map.setView([lat,lng],15);setStatus('Your location is shown on this device only; it has not been submitted as an incident.');
+ },err=>setStatus('GPS unavailable: '+err.message),{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+});
+(async()=>{try{await loadStates();await refresh()}catch(e){setStatus(e.message);console.error(e)}})();
+})();
+</script>
+</body></html>
