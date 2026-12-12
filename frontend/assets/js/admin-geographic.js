@@ -590,8 +590,11 @@
   $("puState").addEventListener("change", loadPollingUnits);
   $("toggleReportGPS").addEventListener("click", toggleSituationGPS);
   $("clearPU").addEventListener("click", () => {
+    state.pollingUnitRequest++;
     if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
+    if (state.roadRouteLayer) state.map.removeLayer(state.roadRouteLayer);
     state.pollingUnitLayer = null;
+    state.roadRouteLayer = null;
     state.pollingUnits = [];
     $("puState").value = "";
     $("puNotice").textContent = "Polling-unit layer cleared.";
@@ -603,7 +606,15 @@
   }
 
 
+  const registerLoadVersions = new WeakMap();
+
+  function invalidateRegisterLoad(select) {
+    registerLoadVersions.set(select, (registerLoadVersions.get(select) || 0) + 1);
+  }
+
   async function loadRegisterOptions(path, select, key, placeholder) {
+    invalidateRegisterLoad(select);
+    const version = registerLoadVersions.get(select);
     select.replaceChildren();
     const first = document.createElement("option");
     first.value = "";
@@ -612,19 +623,24 @@
     select.disabled = true;
     const response = await apiFetch(path);
     const data = await response.json();
+    if (registerLoadVersions.get(select) !== version) return [];
     if (!response.ok || !data.success) throw new Error(data.message || "Could not load geographic options.");
-    (data[key] || []).forEach(item => {
+    const rows = Array.isArray(data[key]) ? data[key] : [];
+    rows.forEach(item => {
       const option = document.createElement("option");
       option.value = item.code;
       option.textContent = item.name;
       select.appendChild(option);
     });
-    select.disabled = false;
-    return data[key] || [];
+    select.disabled = rows.length === 0;
+    return rows;
   }
 
   $("registerState").addEventListener("change", async () => {
     const code = $("registerState").value;
+    invalidateRegisterLoad($("registerLga"));
+    invalidateRegisterLoad($("registerWard"));
+    invalidateRegisterLoad($("registerPollingUnit"));
     $("registerLga").replaceChildren(new Option("Select LGA",""));
     $("registerWard").replaceChildren(new Option("Select ward",""));
     $("registerPollingUnit").replaceChildren(new Option("Select polling unit",""));
@@ -633,12 +649,15 @@
     if (!code) return;
     try {
       const rows = await loadRegisterOptions("/api/geo/lgas?stateCode="+encodeURIComponent(code),$("registerLga"),"lgas","Select LGA");
+      if (code !== $("registerState").value) return;
       $("registerNotice").textContent = rows.length.toLocaleString()+" LGAs loaded. Select an LGA.";
     } catch(e) {$("registerNotice").textContent=e.message;}
   });
 
   $("registerLga").addEventListener("change", async () => {
     const stateCode=$("registerState").value, lgaCode=$("registerLga").value;
+    invalidateRegisterLoad($("registerWard"));
+    invalidateRegisterLoad($("registerPollingUnit"));
     $("registerWard").replaceChildren(new Option("Select ward",""));
     $("registerPollingUnit").replaceChildren(new Option("Select polling unit",""));
     $("registerWard").disabled=$("registerPollingUnit").disabled=true;
@@ -646,18 +665,21 @@
     if(!lgaCode)return;
     try {
       const rows=await loadRegisterOptions("/api/geo/wards?stateCode="+encodeURIComponent(stateCode)+"&lgaCode="+encodeURIComponent(lgaCode),$("registerWard"),"wards","Select ward");
+      if (stateCode !== $("registerState").value || lgaCode !== $("registerLga").value) return;
       $("registerNotice").textContent=rows.length.toLocaleString()+" wards loaded. Select a ward.";
     } catch(e){$("registerNotice").textContent=e.message;}
   });
 
   $("registerWard").addEventListener("change", async () => {
     const stateCode=$("registerState").value,lgaCode=$("registerLga").value,wardCode=$("registerWard").value;
+    invalidateRegisterLoad($("registerPollingUnit"));
     $("registerPollingUnit").replaceChildren(new Option("Select polling unit",""));
     $("registerPollingUnit").disabled=true;
     $("registerDetails").replaceChildren();
     if(!wardCode)return;
     try {
       const rows=await loadRegisterOptions("/api/geo/polling-units?stateCode="+encodeURIComponent(stateCode)+"&lgaCode="+encodeURIComponent(lgaCode)+"&wardCode="+encodeURIComponent(wardCode),$("registerPollingUnit"),"pollingUnits","Select polling unit");
+      if (stateCode !== $("registerState").value || lgaCode !== $("registerLga").value || wardCode !== $("registerWard").value) return;
       $("registerNotice").textContent=rows.length.toLocaleString()+" polling units loaded for this ward.";
     } catch(e){$("registerNotice").textContent=e.message;}
   });
