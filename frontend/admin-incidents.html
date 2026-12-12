@@ -334,6 +334,10 @@ async function showPollingUnits() {
 
         const bounds = [];
         (data.pollingUnits || []).forEach(unit => {
+            // Number(null) and Number('') are both zero; reject absent coordinates
+            // before numeric validation so unmapped units never appear at Null Island.
+            if (unit.latitude === null || unit.latitude === undefined || unit.latitude === '' ||
+                unit.longitude === null || unit.longitude === undefined || unit.longitude === '') return;
             if (!Number.isFinite(Number(unit.latitude)) || !Number.isFinite(Number(unit.longitude))) return;
             const point = [Number(unit.latitude), Number(unit.longitude)];
             const marker = L.circleMarker(point, {radius:4, weight:1, fillOpacity:0.75});
