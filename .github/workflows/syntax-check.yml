@@ -24,3 +24,5 @@ jobs:
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done < <(find backend frontend -type f -name '*.js' -print0)
+      - name: Check inline browser script syntax
+        run: node backend/test/check-inline-scripts.js

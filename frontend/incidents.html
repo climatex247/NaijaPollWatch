@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <title>Election Incident Reporting | Naija Poll Watch</title>
 <style>
 :root{--blue:#123f78;--light:#edf4fc;--green:#13834b;--border:#dce4ee}
@@ -30,7 +31,7 @@ button:disabled{opacity:.55}
 .report{padding:14px;border:1px solid var(--border);border-radius:8px;margin:10px 0}
 .report strong{color:var(--blue)}
 .muted{color:#65758a;font-size:12px}
-.gps-map{margin-top:10px}.gps-map iframe{display:block;width:100%;height:230px;border:0;border-radius:8px}.gps-map a{display:inline-block;margin-top:8px;color:#123f78;font-weight:bold;font-size:13px}
+.gps-map{margin-top:10px}#gpsMap{width:100%;height:300px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#e8eef7}
 @media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:15px}}
 </style>
   <link rel="stylesheet" href="/assets/css/npw-brand.css?v=3">
@@ -119,7 +120,8 @@ button:disabled{opacity:.55}
 <label data-i18n="gps_location">GPS Location</label>
 <button type="button" class="gps" id="gpsButton" data-i18n="capture_gps">Capture my GPS location</button>
 <p class="muted" id="gpsStatus" data-i18n="gps_not_captured">GPS coordinates have not been captured.</p>
-<div id="gpsMap" class="gps-map" hidden></div>
+<div id="gpsMap" class="gps-map" aria-label="Interactive map for selecting the incident location"></div>
+<p class="muted">Tap the map to mark where the incident happened. If you are at the incident location, use Capture my GPS location.</p>
 </div>
 </div>
 
@@ -139,6 +141,7 @@ button:disabled{opacity:.55}
 </div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/auth-client.js"></script>
 <script src="/assets/js/npw-gps.js"></script>
 <script src="/assets/js/npw-i18n.js"></script>
@@ -149,44 +152,49 @@ button:disabled{opacity:.55}
 
 let latitude = null;
 let longitude = null;
+let incidentMap = null;
+let incidentMarker = null;
 
 const $ = id => document.getElementById(id);
 const t = (key, vars) => window.NPW_I18N ? window.NPW_I18N.t(key, vars) : key;
-function showGpsMap(lat, lng) {
-    const container = $('gpsMap');
-    container.replaceChildren();
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
-        lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-        container.hidden = true;
-        return;
+function initGpsMap() {
+    if (incidentMap) return true;
+    if (!window.L) {
+        $('gpsStatus').textContent = 'The map could not load. Check your internet connection and reload.';
+        return false;
     }
+    incidentMap = L.map('gpsMap').setView([9.08, 8.67], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+    }).addTo(incidentMap);
+    incidentMap.on('click', event => setIncidentLocation(event.latlng.lat, event.latlng.lng, 'map'));
+    return true;
+}
 
-    const span = 0.01;
-    const params = new URLSearchParams({
-        bbox: [lng - span, lat - span, lng + span, lat + span].join(','),
-        layer: 'mapnik',
-        marker: lat + ',' + lng
-    });
-    const frame = document.createElement('iframe');
-    frame.title = 'Map showing captured GPS location';
-    frame.loading = 'lazy';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = 'https://www.openstreetmap.org/export/embed.html?' + params.toString();
-
-    const link = document.createElement('a');
-    link.href = 'https://www.google.com/maps?q=' + encodeURIComponent(lat + ',' + lng);
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'Open this location in Google Maps';
-
-    container.append(frame, link);
-    container.hidden = false;
+function setIncidentLocation(lat, lng, source) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+    latitude = lat;
+    longitude = lng;
+    if (!initGpsMap()) return;
+    if (!incidentMarker) {
+        incidentMarker = L.marker([lat, lng], {draggable:true}).addTo(incidentMap);
+        incidentMarker.on('dragend', event => {
+            const point = event.target.getLatLng();
+            setIncidentLocation(point.lat, point.lng, 'map');
+        });
+    } else incidentMarker.setLatLng([lat, lng]);
+    incidentMarker.bindPopup('Selected incident location').openPopup();
+    incidentMap.setView([lat, lng], Math.max(incidentMap.getZoom(), 14));
+    $('gpsStatus').textContent = (source === 'gps' ? 'GPS location captured' : 'Incident location selected on map') + ': ' + lat.toFixed(6) + ', ' + lng.toFixed(6);
 }
 
 function clearGpsMap() {
-    const container = $('gpsMap');
-    container.replaceChildren();
-    container.hidden = true;
+    if (incidentMarker && incidentMap) {
+        incidentMap.removeLayer(incidentMarker);
+        incidentMarker = null;
+    }
+    if (incidentMap) incidentMap.setView([9.08, 8.67], 6);
 }
 
 const form = $('incidentForm');
@@ -240,8 +248,8 @@ async function api(url, options = {}) {
 }
 
 
-async function geoApi(url) {
-    const response = await fetch(url);
+async function geoApi(url, options = {}) {
+    const response = await fetch(url, options);
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.success === false) {
@@ -273,6 +281,18 @@ function optionValues(item) {
         item.polling_unit_name ?? item.description;
 
     return [value ?? label, label ?? value];
+}
+
+const locationVersions = new WeakMap();
+
+function invalidateLocationLoad(select) {
+    const next = (locationVersions.get(select) || 0) + 1;
+    locationVersions.set(select, next);
+    return next;
+}
+
+function isCurrentLocationLoad(select, version) {
+    return locationVersions.get(select) === version;
 }
 
 function fillSelect(select, items, placeholder) {
@@ -316,6 +336,9 @@ async function loadStates() {
 
 $('stateCode').addEventListener('change', async () => {
     const state = $('stateCode').value;
+    const lgaVersion = invalidateLocationLoad($('lgaCode'));
+    invalidateLocationLoad($('wardCode'));
+    invalidateLocationLoad($('pollingUnitCode'));
     fillSelect($('lgaCode'), [], t('select_lga'));
     fillSelect($('wardCode'), [], t('select_ward'));
     fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
@@ -323,23 +346,27 @@ $('stateCode').addEventListener('change', async () => {
 
     try {
         const data = await geoApi('/api/geo/lgas?stateCode=' + encodeURIComponent(state));
+        if (!isCurrentLocationLoad($('lgaCode'), lgaVersion)) return;
         fillSelect($('lgaCode'), rowsFrom(data,'lgas'), t('select_lga'));
     } catch (error) {
-        showMessage(error.message, 'error');
+        if (isCurrentLocationLoad($('lgaCode'), lgaVersion)) showMessage(error.message, 'error');
     }
 });
 
 $('lgaCode').addEventListener('change', async () => {
     const lga = $('lgaCode').value;
+    const wardVersion = invalidateLocationLoad($('wardCode'));
+    invalidateLocationLoad($('pollingUnitCode'));
     fillSelect($('wardCode'), [], t('select_ward'));
     fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
     if (!lga) return;
 
     try {
         const data = await geoApi('/api/geo/wards?stateCode=' + encodeURIComponent($('stateCode').value) + '&lgaCode=' + encodeURIComponent(lga));
+        if (!isCurrentLocationLoad($('wardCode'), wardVersion)) return;
         fillSelect($('wardCode'), rowsFrom(data,'wards'), t('select_ward'));
     } catch (error) {
-        showMessage(error.message, 'error');
+        if (isCurrentLocationLoad($('wardCode'), wardVersion)) showMessage(error.message, 'error');
     }
 });
 
@@ -347,15 +374,17 @@ $('wardCode').addEventListener('change', async () => {
     const state = $('stateCode').value;
     const lga = $('lgaCode').value;
     const ward = $('wardCode').value;
+    const pollingVersion = invalidateLocationLoad($('pollingUnitCode'));
     fillSelect($('pollingUnitCode'), [], t('select_polling_unit'));
     if (!state || !lga || !ward) return;
 
     try {
         const params = new URLSearchParams({stateCode:state,lgaCode:lga,wardCode:ward});
         const data = await geoApi('/api/geo/polling-units?' + params);
+        if (!isCurrentLocationLoad($('pollingUnitCode'), pollingVersion)) return;
         fillSelect($('pollingUnitCode'), rowsFrom(data,'pollingUnits'), t('select_polling_unit'));
     } catch (error) {
-        showMessage(error.message, 'error');
+        if (isCurrentLocationLoad($('pollingUnitCode'), pollingVersion)) showMessage(error.message, 'error');
     }
 });
 
@@ -370,12 +399,8 @@ $('gpsButton').addEventListener('click', async () => {
         }
 
         const position = await window.NPW_GPS.getCurrentPosition();
-        latitude = position.latitude;
-        longitude = position.longitude;
-        showGpsMap(latitude, longitude);
-
-        $('gpsStatus').textContent =
-            t('gps_location_captured', {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(position.accuracy)});
+        setIncidentLocation(position.latitude, position.longitude, 'gps');
+        $('gpsStatus').textContent = t('gps_location_captured', {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(position.accuracy)});
     } catch (error) {
         latitude = null;
         longitude = null;
@@ -396,14 +421,29 @@ $('gpsButton').addEventListener('click', async () => {
     button.textContent = t('submitting');
 
     try {
+        const location = {
+            stateCode: $('stateCode').value,
+            lgaCode: $('lgaCode').value,
+            wardCode: $('wardCode').value,
+            pollingUnitCode: $('pollingUnitCode').value
+        };
+        const selectedLocationCount = Object.values(location).filter(Boolean).length;
+        if (selectedLocationCount > 0 && selectedLocationCount < 4) {
+            throw new Error('Complete the location selection from State through Polling Unit, or clear the location fields and submit with GPS only.');
+        }
+        if (selectedLocationCount === 4) {
+            await geoApi('/api/geo/validate', {
+                method: 'POST',
+                headers: {'Content-Type':'application/json'},
+                body: JSON.stringify(location)
+            });
+        }
+
         const payload = {
             incidentType: $('incidentType').value,
             title: $('title').value.trim(),
             description: $('description').value.trim(),
-            stateCode: $('stateCode').value,
-            lgaCode: $('lgaCode').value,
-            wardCode: $('wardCode').value,
-            pollingUnitCode: $('pollingUnitCode').value,
+            ...location,
             occurredAt: new Date($('occurredAt').value).toISOString(),
             severity: $('severity').value,
             latitude,
@@ -424,6 +464,7 @@ $('gpsButton').addEventListener('click', async () => {
         form.reset();
         latitude = null;
         longitude = null;
+        clearGpsMap();
         $('gpsStatus').textContent = t('gps_not_captured');
         await loadMyReports();
 
@@ -491,6 +532,7 @@ document.addEventListener('npw:languageChanged', () => {
 });
 
 $('loadReports').addEventListener('click', loadMyReports);
+initGpsMap();
 loadStates();
 
 })();

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const geo = require('nigeria-inec-geo');
 
 const INCIDENT_TYPES = [
     'violence',
@@ -181,6 +182,48 @@ function registerElectionIncidentRoutes(app, {
                     description: cleanText(item.description, 500)
                 };
             });
+
+            const location = {
+                stateCode: cleanText(req.body.stateCode, 50),
+                lgaCode: cleanText(req.body.lgaCode, 50),
+                wardCode: cleanText(req.body.wardCode, 50),
+                pollingUnitCode: cleanText(req.body.pollingUnitCode, 100)
+            };
+            const selectedLocationCount = Object.values(location).filter(Boolean).length;
+
+            if (selectedLocationCount > 0 && selectedLocationCount < 4) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Provide the complete State, LGA, Ward and Polling Unit, or submit without an electoral hierarchy.'
+                });
+            }
+
+            if (selectedLocationCount === 4) {
+                const state = geo.states().find(item => item.code === location.stateCode);
+                if (!state) {
+                    return res.status(400).json({ success: false, message: 'The selected state is invalid.' });
+                }
+
+                const lga = geo.lgas({ state: state.name }).find(item => item.code === location.lgaCode);
+                if (!lga) {
+                    return res.status(400).json({ success: false, message: 'The selected LGA does not belong to this state.' });
+                }
+
+                const ward = geo.wards({ state: state.name, lga: lga.name })
+                    .find(item => item.code === location.wardCode);
+                if (!ward) {
+                    return res.status(400).json({ success: false, message: 'The selected Ward does not belong to this LGA.' });
+                }
+
+                const pollingUnit = geo.pollingUnits({
+                    state: state.name,
+                    lga: lga.name,
+                    ward: ward.name
+                }).find(item => item.code === location.pollingUnitCode);
+                if (!pollingUnit) {
+                    return res.status(400).json({ success: false, message: 'The selected Polling Unit does not belong to this Ward.' });
+                }
+            }
 
             const reference = createReference();
 
