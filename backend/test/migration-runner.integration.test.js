@@ -16,6 +16,9 @@ test('runs all numbered migrations against PostgreSQL and is safe on restart', {
         const expected = (await fs.readdir(migrationDirectory))
             .filter(name => /^\d{3}-.*\.sql$/.test(name));
 
+        // Production already has the core member_profiles table; migrations
+        // in this repository extend that baseline schema rather than create it.
+        await pool.query('CREATE TABLE public.member_profiles (id TEXT PRIMARY KEY)');
         await runMigrations(pool);
         const first = await pool.query(
             'SELECT migration_name, checksum FROM public.npw_schema_migrations ORDER BY migration_name'
