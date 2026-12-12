@@ -281,6 +281,17 @@ function renderIncidentMap(incidents) {
 }
 
 
+const INEC_STATE_IDS = {
+    'abia':'1','adamawa':'2','akwa ibom':'3','anambra':'4','bauchi':'5',
+    'bayelsa':'6','benue':'7','borno':'8','cross river':'9','delta':'10',
+    'ebonyi':'11','edo':'12','ekiti':'13','enugu':'14','fct':'15',
+    'federal capital territory':'15','gombe':'16','imo':'17','jigawa':'18',
+    'kaduna':'19','kano':'20','katsina':'21','kebbi':'22','kogi':'23',
+    'kwara':'24','lagos':'25','nasarawa':'26','nassarawa':'26','niger':'27',
+    'ogun':'28','ondo':'29','osun':'30','oyo':'31','plateau':'32',
+    'rivers':'33','sokoto':'34','taraba':'35','yobe':'36','zamfara':'37'
+};
+
 async function loadStateFilter() {
     const select = $('filterState');
     try {
@@ -291,6 +302,8 @@ async function loadStateFilter() {
             const option = document.createElement('option');
             option.value = String(state.code);
             option.textContent = state.name;
+            const normalized = String(state.name || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\\s+/g, ' ').trim();
+            option.dataset.inecStateId = INEC_STATE_IDS[normalized] || '';
             select.appendChild(option);
         });
     } catch (error) {
@@ -300,9 +313,10 @@ async function loadStateFilter() {
 
 async function showPollingUnits() {
     if (!initIncidentMap()) return;
-    const stateId = $('filterState').value;
+    const selected = $('filterState').selectedOptions[0];
+    const stateId = selected && selected.dataset.inecStateId;
     if (!stateId) {
-        $('pollingUnitSummary').textContent = 'Choose one state first. Loading all polling units nationwide at once is not supported.';
+        $('pollingUnitSummary').textContent = 'Choose a state with a matching INEC locator entry. No polling-unit markers will be fabricated.';
         return;
     }
 
