@@ -224,6 +224,9 @@ async function startServer() {
         throw lastError || new Error('Unable to connect to Neon');
     }
 
+    const { runMigrations } = require('./migration-runner');
+    await runMigrations(pool);
+
     registerGeoRoutes(app);
 
     const authContext = await registerMemberProfileRoutes(app, () => pool);
