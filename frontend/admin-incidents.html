@@ -83,8 +83,8 @@ button:disabled{opacity:.5}
 </select>
 </div>
 <div>
-<label for="filterState">State code</label>
-<input id="filterState" placeholder="Enter state code">
+<label for="filterState">Filter by state</label>
+<select id="filterState"><option value="">All states</option></select>
 </div>
 </div>
 <div class="actions">
@@ -96,6 +96,8 @@ button:disabled{opacity:.5}
 <h3>GPS Incident Location Map</h3>
 <div id="incidentMap" role="application" aria-label="Map of reported incident locations"></div>
 <p class="muted" id="mapSummary">Incident locations will appear here.</p>
+<div class="actions"><button type="button" class="secondary" id="showPollingUnits">Show polling units for selected state</button><button type="button" class="secondary" id="clearPollingUnits">Hide polling units</button></div>
+<p class="muted" id="pollingUnitSummary">Select a state to load official polling-unit locator data.</p>
 <div id="incidentList"></div>
 </div>
 
@@ -144,12 +146,10 @@ async function token() {
         const value = await window.NPW_AUTH.getJWTToken();
         if (value) return value;
     }
-
     for (const key of ['npw_token','accessToken','authToken','token']) {
         const value = sessionStorage.getItem(key) || localStorage.getItem(key);
         if (value) return value;
     }
-
     return null;
 }
 
@@ -200,6 +200,8 @@ function dateText(value) {
 
 let incidentMap = null;
 let incidentMarkerLayer = null;
+let pollingUnitLayer = null;
+let pollingUnitRequestVersion = 0;
 
 function initIncidentMap() {
     if (incidentMap) return true;
@@ -217,6 +219,7 @@ function initIncidentMap() {
     }).addTo(incidentMap);
 
     incidentMarkerLayer = L.layerGroup().addTo(incidentMap);
+    pollingUnitLayer = L.layerGroup().addTo(incidentMap);
     return true;
 }
 
@@ -246,11 +249,11 @@ function renderIncidentMap(incidents) {
         heading.textContent = item.title || item.reference || 'Incident report';
         popup.appendChild(heading);
 
-        ['type', 'status', 'severity', 'state'].forEach(field => {
-            if (item[field]) {
+        [['type', item.incident_type], ['status', item.status], ['severity', item.severity], ['state', item.state_code], ['LGA', item.lga_code], ['Ward', item.ward_code], ['Polling unit', item.polling_unit_code]].forEach(([field, value]) => {
+            if (value) {
                 const line = document.createElement('p');
                 line.textContent = field.charAt(0).toUpperCase() +
-                    field.slice(1) + ': ' + item[field];
+                    field.slice(1) + ': ' + value;
                 popup.appendChild(line);
             }
         });
@@ -279,6 +282,91 @@ function renderIncidentMap(incidents) {
     }
 
     setTimeout(() => incidentMap.invalidateSize(), 100);
+}
+
+
+const INEC_STATE_IDS = {
+    'abia':'1','adamawa':'2','akwa ibom':'3','anambra':'4','bauchi':'5',
+    'bayelsa':'6','benue':'7','borno':'8','cross river':'9','delta':'10',
+    'ebonyi':'11','edo':'12','ekiti':'13','enugu':'14','fct':'15',
+    'federal capital territory':'15','gombe':'16','imo':'17','jigawa':'18',
+    'kaduna':'19','kano':'20','katsina':'21','kebbi':'22','kogi':'23',
+    'kwara':'24','lagos':'25','nasarawa':'26','nassarawa':'26','niger':'27',
+    'ogun':'28','ondo':'29','osun':'30','oyo':'31','plateau':'32',
+    'rivers':'33','sokoto':'34','taraba':'35','yobe':'36','zamfara':'37'
+};
+
+async function loadStateFilter() {
+    const select = $('filterState');
+    try {
+        const response = await fetch('/api/geo/states');
+        const data = await response.json();
+        if (!response.ok || data.success === false) throw new Error(data.message || 'Could not load states.');
+        (data.states || []).forEach(state => {
+            const option = document.createElement('option');
+            option.value = String(state.code);
+            option.textContent = state.name;
+            const normalized = String(state.name || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+            option.dataset.inecStateId = INEC_STATE_IDS[normalized] || '';
+            select.appendChild(option);
+        });
+    } catch (error) {
+        $('pollingUnitSummary').textContent = 'State list unavailable: ' + error.message;
+    }
+}
+
+async function showPollingUnits() {
+    if (!initIncidentMap()) return;
+    const requestVersion = ++pollingUnitRequestVersion;
+    const selected = $('filterState').selectedOptions[0];
+    const stateId = selected && selected.dataset.inecStateId;
+    if (!stateId) {
+        $('pollingUnitSummary').textContent = 'Choose a state with a matching INEC locator entry. No polling-unit markers will be fabricated.';
+        return;
+    }
+
+    $('showPollingUnits').disabled = true;
+    $('pollingUnitSummary').textContent = 'Loading polling-unit locations for the selected state...';
+    pollingUnitLayer.clearLayers();
+
+    try {
+        const response = await fetch('/api/geo/polling-units-map?stateId=' + encodeURIComponent(stateId));
+        const data = await response.json();
+        if (requestVersion !== pollingUnitRequestVersion) return;
+        if (!response.ok || data.success === false) throw new Error(data.message || 'Polling-unit map data is unavailable.');
+
+        const bounds = [];
+        (data.pollingUnits || []).forEach(unit => {
+            // Number(null) and Number('') are both zero; reject absent coordinates
+            // before numeric validation so unmapped units never appear at Null Island.
+            if (unit.latitude === null || unit.latitude === undefined || unit.latitude === '' ||
+                unit.longitude === null || unit.longitude === undefined || unit.longitude === '') return;
+            if (!Number.isFinite(Number(unit.latitude)) || !Number.isFinite(Number(unit.longitude))) return;
+            const point = [Number(unit.latitude), Number(unit.longitude)];
+            const marker = L.circleMarker(point, {radius:4, weight:1, fillOpacity:0.75});
+            const popup = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = unit.name || unit.code || 'Polling unit';
+            popup.appendChild(title);
+            [unit.lga, unit.ward, unit.code].filter(Boolean).forEach(value => {
+                const line = document.createElement('p');
+                line.textContent = value;
+                popup.appendChild(line);
+            });
+            marker.bindPopup(popup).addTo(pollingUnitLayer);
+            bounds.push(point);
+        });
+
+        if (bounds.length) incidentMap.fitBounds(L.latLngBounds(bounds), {padding:[25,25]});
+        $('pollingUnitSummary').textContent = (data.mapped || bounds.length) + ' mapped polling units of ' +
+            (data.total || (data.pollingUnits || []).length) + ' in ' + (data.state || 'the selected state') +
+            '. ' + (data.unmapped || 0) + ' have no supplied coordinates. Source: ' +
+            (data.source || 'INEC CVR locator dataset') + '.';
+    } catch (error) {
+        if (requestVersion === pollingUnitRequestVersion) $('pollingUnitSummary').textContent = error.message;
+    } finally {
+        if (requestVersion === pollingUnitRequestVersion) $('showPollingUnits').disabled = false;
+    }
 }
 
 async function loadIncidents() {
@@ -428,8 +516,25 @@ $('saveStatus').addEventListener('click', async () => {
     }
 });
 
+$('showPollingUnits').addEventListener('click', showPollingUnits);
+$('filterState').addEventListener('change', () => {
+    pollingUnitRequestVersion++;
+    if (pollingUnitLayer) pollingUnitLayer.clearLayers();
+    $('showPollingUnits').disabled = false;
+    $('pollingUnitSummary').textContent = 'State changed. Load polling units for the selected state.';
+});
+$('clearPollingUnits').addEventListener('click', () => {
+    pollingUnitRequestVersion++;
+    if (pollingUnitLayer) pollingUnitLayer.clearLayers();
+    $('showPollingUnits').disabled = false;
+    $('pollingUnitSummary').textContent = 'Polling-unit markers hidden.';
+});
 $('loadButton').addEventListener('click', loadIncidents);
 $('refreshButton').addEventListener('click', loadIncidents);
+
+loadStateFilter();
+initIncidentMap();
+loadIncidents();
 
 $('closeDetail').addEventListener('click', () => {
     $('detailPanel').classList.add('hidden');

@@ -1,0 +1,34 @@
+name: Incident map browser tests
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/incidents.html'
+      - 'frontend/admin-incidents.html'
+      - 'backend/test/incident-map.browser.test.js'
+      - '.github/workflows/incident-map-browser.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/incidents.html'
+      - 'frontend/admin-incidents.html'
+      - 'backend/test/incident-map.browser.test.js'
+      - '.github/workflows/incident-map-browser.yml'
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test dependencies
+        working-directory: backend
+        run: npm install --no-save --package-lock=false --no-audit --no-fund playwright leaflet
+      - name: Install Chromium
+        working-directory: backend
+        run: npx playwright install --with-deps chromium
+      - name: Run incident map browser tests
+        working-directory: backend
+        run: node --test test/incident-map.browser.test.js
