@@ -1,6 +1,25 @@
 (() => {
   const auth = window.NPW_AUTH;
 
+  // Shared by the registration flow in this closure. The member location
+  // selector below has its own closure, so its helper is not visible here.
+  async function fetchGeo(url, options = {}) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await fetch(new URL(url, location.origin), {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          ...options
+        });
+      } catch (error) {
+        if (attempt === 2) {
+          throw new Error('The polling-unit directory is temporarily unreachable. Check your connection and try again.');
+        }
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
+
   function showMessage(element, message, type = 'error') {
     element.textContent = message;
     element.className = `message show ${type}`;
