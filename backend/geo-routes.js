@@ -201,7 +201,8 @@ function registerGeoRoutes(app) {
 
 
 
-    // INEC CVR polling-unit hierarchy and locator coordinates.
+    // Geographic map deployment marker: admin polling-unit search and OSRM route UI are deployed with this backend revision.
+// INEC CVR polling-unit hierarchy and locator coordinates.
     // Files are mirrored from public INEC CVR portal responses; no coordinates are generated.
     const inecStateFiles = {
         "1":"abia","2":"adamawa","3":"akwa-ibom","4":"anambra","5":"bauchi",
