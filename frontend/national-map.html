@@ -109,7 +109,7 @@ async function loadIncidents(){
 }
 async function loadUnits(){
  unitsLayer.clearLayers();$('unitCount').textContent='0';$('mappedCount').textContent='0';
- if(!selectedStateId){return}
+ if(!selectedStateId){$('unitCount').textContent='Select a state';$('mappedCount').textContent='—';return}
  const selected=states.find(s=>String(s.code)===String(selectedStateId));const stateName=selected?selected.name.toLowerCase().trim():'';const normalizedState=stateAliases[stateName]||stateName.replaceAll(' ','-');const stateId=selected?inecStateOrder.indexOf(normalizedState)+1:0;if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register.');const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
  const list=d.pollingUnits||[];let mapped=0;const bounds=[];
  list.forEach(p=>{
@@ -127,7 +127,7 @@ async function refresh(){
   await loadIncidents();
   await loadUnits();
   refreshLayerVisibility();
-  setStatus('Map updated. '+incidents.length+' incident records retrieved. Only incidents with valid GPS coordinates appear as markers.');
+  if(!selectedStateId){setStatus($('layer').value==='units'?'Choose a state to load its polling-unit markers. The All Nigeria view does not draw every polling unit at once.':'All Nigeria view: incident overview. Polling-unit markers load after you select a state, to keep the map responsive.');}else{setStatus('Map updated for the selected state. '+incidents.length+' incident records retrieved. Only incidents and polling units with valid coordinates appear as markers.');}
  }catch(e){setStatus(e.message);console.error(e)}
  finally{$('refresh').disabled=false}
 }
