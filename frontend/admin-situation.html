@@ -429,6 +429,10 @@ const pageSize = 1000;
 
 async function getToken(){
     if(window.NPW_AUTH_READY) await window.NPW_AUTH_READY;
+    if(typeof window.NPW_GET_JWT==='function'){
+        const token=await window.NPW_GET_JWT();
+        if(token) return token;
+    }
     if(window.NPW_AUTH && window.NPW_AUTH.getJWTToken){
         const token = await window.NPW_AUTH.getJWTToken();
         if(token) return token;
