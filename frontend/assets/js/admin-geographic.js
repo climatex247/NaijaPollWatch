@@ -651,7 +651,7 @@
       const rows = await loadRegisterOptions("/api/geo/lgas?stateCode="+encodeURIComponent(code),$("registerLga"),"lgas","Select LGA");
       if (code !== $("registerState").value) return;
       $("registerNotice").textContent = rows.length.toLocaleString()+" LGAs loaded. Select an LGA.";
-    } catch(e) {$("registerNotice").textContent=e.message;}
+    } catch(e) { if (code === $("registerState").value) $("registerNotice").textContent=e.message; }
   });
 
   $("registerLga").addEventListener("change", async () => {
@@ -667,7 +667,7 @@
       const rows=await loadRegisterOptions("/api/geo/wards?stateCode="+encodeURIComponent(stateCode)+"&lgaCode="+encodeURIComponent(lgaCode),$("registerWard"),"wards","Select ward");
       if (stateCode !== $("registerState").value || lgaCode !== $("registerLga").value) return;
       $("registerNotice").textContent=rows.length.toLocaleString()+" wards loaded. Select a ward.";
-    } catch(e){$("registerNotice").textContent=e.message;}
+    } catch(e){ if (stateCode === $("registerState").value && lgaCode === $("registerLga").value) $("registerNotice").textContent=e.message; }
   });
 
   $("registerWard").addEventListener("change", async () => {
@@ -681,7 +681,7 @@
       const rows=await loadRegisterOptions("/api/geo/polling-units?stateCode="+encodeURIComponent(stateCode)+"&lgaCode="+encodeURIComponent(lgaCode)+"&wardCode="+encodeURIComponent(wardCode),$("registerPollingUnit"),"pollingUnits","Select polling unit");
       if (stateCode !== $("registerState").value || lgaCode !== $("registerLga").value || wardCode !== $("registerWard").value) return;
       $("registerNotice").textContent=rows.length.toLocaleString()+" polling units loaded for this ward.";
-    } catch(e){$("registerNotice").textContent=e.message;}
+    } catch(e){ if (stateCode === $("registerState").value && lgaCode === $("registerLga").value && wardCode === $("registerWard").value) $("registerNotice").textContent=e.message; }
   });
 
   $("registerPollingUnit").addEventListener("change", () => {
