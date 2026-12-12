@@ -30,8 +30,18 @@
     unitMarkers: [],
     roadRouteLayer: null,
     situationMarkers: [],
-    situationLayerVisible: false
+    situationLayerVisible: false,
+    pollingUnitRequest: 0
   };
+
+  function hasValidMapCoordinates(unit) {
+    if (!unit || unit.latitude == null || unit.longitude == null ||
+        unit.latitude === '' || unit.longitude === '') return false;
+    const lat = Number(unit.latitude);
+    const lng = Number(unit.longitude);
+    return Number.isFinite(lat) && Number.isFinite(lng) &&
+      lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15;
+  }
 
   const markerColors = {
     pending: "#d97706",
@@ -368,12 +378,15 @@
   }
 
   async function loadPollingUnits() {
+    const requestId = ++state.pollingUnitRequest;
     const stateId = $("puState").value;
+    if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
+    state.pollingUnitLayer = null;
+    if (state.roadRouteLayer) state.map.removeLayer(state.roadRouteLayer);
+    state.roadRouteLayer = null;
+    state.pollingUnits = [];
+    state.unitMarkers = [];
     if (!stateId) {
-      if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
-      state.pollingUnitLayer = null;
-      state.pollingUnits = [];
-      state.unitMarkers = [];
       $("puNotice").textContent = "Choose a state to load its polling-unit register.";
       return;
     }
@@ -382,6 +395,7 @@
     try {
       const response = await apiFetch("/api/geo/polling-units-map?stateId=" + encodeURIComponent(stateId));
       const data = await response.json();
+      if (requestId !== state.pollingUnitRequest || stateId !== $("puState").value) return;
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to load polling units.");
       state.pollingUnits = data.pollingUnits || [];
       if (!Array.isArray(state.pollingUnits)) throw new Error("The polling-unit service returned an invalid list.");
@@ -393,8 +407,10 @@
       const bounds = [];
       state.unitMarkers = [];
       state.pollingUnits.forEach(unit => {
-        if (unit.latitude == null || unit.longitude == null) return;
-        const marker = L.circleMarker([unit.latitude, unit.longitude], {
+        if (!hasValidMapCoordinates(unit)) return;
+        const latitude = Number(unit.latitude);
+        const longitude = Number(unit.longitude);
+        const marker = L.circleMarker([latitude, longitude], {
           radius: 5, color: "#1d4ed8", fillColor: "#3b82f6", fillOpacity: 0.8, weight: 1
         });
         const popup = document.createElement("div");
@@ -421,7 +437,7 @@
           navigator.geolocation.getCurrentPosition(async position => {
             try {
               const from = [position.coords.longitude, position.coords.latitude];
-              const to = [unit.longitude, unit.latitude];
+              const to = [longitude, latitude];
               const url = "https://router.project-osrm.org/route/v1/driving/"
                 + from.join(",") + ";" + to.join(",")
                 + "?overview=full&geometries=geojson&steps=true";
@@ -462,11 +478,14 @@
       state.pollingUnitLayer.addTo(state.map);
       if (bounds.length) state.map.fitBounds(bounds, { padding: [25, 25], maxZoom: 13 });
       else state.map.setView([9.082, 8.6753], 6);
-      info.textContent = data.state + ": " + Number(data.total).toLocaleString()
-        + " polling units in the register; " + Number(data.mapped).toLocaleString()
-        + " have INEC locator coordinates; " + Number(data.unmapped).toLocaleString()
-        + " have no published coordinates. Only coordinate-backed units are pinned.";
+      const mappedCount = state.pollingUnits.filter(hasValidMapCoordinates).length;
+      const unmappedCount = state.pollingUnits.length - mappedCount;
+      info.textContent = data.state + ": " + state.pollingUnits.length.toLocaleString()
+        + " polling units in the register; " + mappedCount.toLocaleString()
+        + " have valid locator coordinates; " + unmappedCount.toLocaleString()
+        + " have no valid published coordinates. Only coordinate-backed units are pinned.";
     } catch (error) {
+      if (requestId !== state.pollingUnitRequest || stateId !== $("puState").value) return;
       info.textContent = error.message || "Unable to load INEC polling units.";
     }
   }
@@ -492,7 +511,7 @@
         return;
       }
       const locationText = [match.name, match.ward, match.lga].filter(Boolean).join(" · ");
-      if (match.latitude == null || match.longitude == null) {
+      if (!hasValidMapCoordinates(match)) {
         $("puNotice").textContent = "Found in the register: " + locationText
           + ". This polling unit has no published locator coordinates, so no map pin or road route can safely be shown. Do not dispatch using an estimated point.";
         return;
