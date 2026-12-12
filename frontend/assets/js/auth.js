@@ -132,7 +132,7 @@
           }
         }
 
-        const locationResponse = await fetch('/api/geo/validate', {
+        const locationResponse = await fetchGeo('/api/geo/validate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
@@ -328,12 +328,29 @@
 
   if (!stateSelect || !lgaSelect || !wardSelect || !pollingSelect) return;
 
+  async function fetchGeo(url, options = {}) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await fetch(new URL(url, location.origin), {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          ...options
+        });
+      } catch (error) {
+        if (attempt === 2) {
+          throw new Error('The polling-unit directory is temporarily unreachable. Check your connection and try again.');
+        }
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
+
   async function loadOptions(url, select, key, placeholder) {
     select.disabled = true;
     select.innerHTML = `<option value="">Loading...</option>`;
 
     try {
-      const response = await fetch(url);
+      const response = await fetchGeo(url);
       const data = await response.json();
 
       if (!response.ok || !data.success) {
