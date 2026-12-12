@@ -458,15 +458,37 @@
   if (puSearch) {
     puSearch.addEventListener("input", () => {
       const query = puSearch.value.trim().toLowerCase();
-      if (!query) return;
-      const match = state.unitMarkers.find(({ unit }) =>
+      if (!query) {
+        $("puNotice").textContent = state.pollingUnits.length
+          ? "Showing " + state.pollingUnits.length.toLocaleString() + " polling units. Search by name, code, ward or LGA."
+          : "Select a state to load polling units.";
+        return;
+      }
+      // Search the complete register, not just units with map pins. Never
+      // substitute another polling unit when the requested unit lacks coordinates.
+      const match = state.pollingUnits.find(unit =>
         [unit.name, unit.code, unit.id, unit.ward, unit.lga]
           .some(value => String(value || "").toLowerCase().includes(query))
       );
-      if (!match) return;
-      state.map.setView([match.unit.latitude, match.unit.longitude], 16);
-      match.marker.openPopup();
-      $("puNotice").textContent = "Located: " + match.unit.name + " · " + match.unit.ward + " · " + match.unit.lga;
+      if (!match) {
+        $("puNotice").textContent = "No polling unit matched that search in the selected state.";
+        return;
+      }
+      const locationText = [match.name, match.ward, match.lga].filter(Boolean).join(" · ");
+      if (match.latitude == null || match.longitude == null) {
+        $("puNotice").textContent = "Found in the register: " + locationText
+          + ". This polling unit has no published locator coordinates, so no map pin or road route can safely be shown. Do not dispatch using an estimated point.";
+        return;
+      }
+      const markerEntry = state.unitMarkers.find(({ unit }) => String(unit.id) === String(match.id));
+      if (!markerEntry) {
+        $("puNotice").textContent = "The polling unit has coordinates but its map marker is not currently available. Refresh the map and try again.";
+        return;
+      }
+      state.map.setView([match.latitude, match.longitude], 16);
+      markerEntry.marker.openPopup();
+      $("puNotice").textContent = "Located on map: " + locationText
+        + ". Coordinate source: " + (match.coordinateSource || "not specified") + ". Verify the exact entrance locally.";
     });
   }
 
