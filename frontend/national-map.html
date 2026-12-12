@@ -54,9 +54,13 @@ base.addTo(map);
 const unitsLayer=L.layerGroup().addTo(map),incidentsLayer=L.layerGroup().addTo(map),userLayer=L.layerGroup().addTo(map);
 let states=[],incidents=[],selectedStateId='';
 function setStatus(s){$('status').textContent=s}
-function token(){
- if(window.NPW_AUTH&&typeof window.NPW_AUTH.getJWTToken==='function') return window.NPW_AUTH.getJWTToken();
- return Promise.resolve(sessionStorage.getItem('npw_token')||sessionStorage.getItem('accessToken')||localStorage.getItem('npw_token')||localStorage.getItem('accessToken')||localStorage.getItem('authToken')||localStorage.getItem('token')||'');
+async function token(){
+ if(window.NPW_AUTH_READY) await window.NPW_AUTH_READY;
+ if(window.NPW_AUTH&&typeof window.NPW_AUTH.getJWTToken==='function'){
+  const value=await window.NPW_AUTH.getJWTToken();
+  if(value)return value;
+ }
+ return sessionStorage.getItem('npw_token')||sessionStorage.getItem('accessToken')||localStorage.getItem('npw_token')||localStorage.getItem('accessToken')||localStorage.getItem('authToken')||localStorage.getItem('token')||'';
 }
 async function request(url,auth){
  const headers={};if(auth){const t=await token();if(!t)throw new Error('Please sign in with an administrator account to view incident markers.');headers.Authorization='Bearer '+t;}
