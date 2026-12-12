@@ -364,37 +364,52 @@
     }
   }
 
+  const locationLoadVersions = new WeakMap();
+
+  function invalidateLocationLoad(select) {
+    locationLoadVersions.set(select, (locationLoadVersions.get(select) || 0) + 1);
+  }
+
   async function loadOptions(url, select, key, placeholder) {
+    invalidateLocationLoad(select);
+    const version = locationLoadVersions.get(select);
     select.disabled = true;
     select.innerHTML = `<option value="">Loading...</option>`;
 
     try {
       const response = await fetchGeo(url);
       const data = await response.json();
+      if (locationLoadVersions.get(select) !== version) return;
 
       if (!response.ok || !data.success) {
         throw new Error(data.message || 'Unable to load locations.');
       }
 
       select.innerHTML = `<option value="">${placeholder}</option>`;
-
-      data[key].forEach(item => {
+      (data[key] || []).forEach(item => {
         const option = document.createElement('option');
         option.value = item.code;
         option.textContent = item.name;
         select.appendChild(option);
       });
-
-      select.disabled = false;
+      select.disabled = !(data[key] || []).length;
     } catch (error) {
+      if (locationLoadVersions.get(select) !== version) return;
       select.innerHTML = '<option value="">Unable to load — retry</option>';
+      select.disabled = true;
       console.error('INEC location error:', error);
     }
   }
 
   stateSelect.addEventListener('change', async () => {
+    invalidateLocationLoad(lgaSelect);
+    invalidateLocationLoad(wardSelect);
+    invalidateLocationLoad(pollingSelect);
     lgaSelect.innerHTML = '<option value="">Select state first</option>';
+    invalidateLocationLoad(wardSelect);
+    invalidateLocationLoad(pollingSelect);
     wardSelect.innerHTML = '<option value="">Select LGA first</option>';
+    invalidateLocationLoad(pollingSelect);
     pollingSelect.innerHTML = '<option value="">Select ward first</option>';
 
     lgaSelect.disabled = true;
