@@ -120,13 +120,12 @@ async function loadUnits(){
  const selected=states.find(s=>String(s.code)===String(selectedStateId));
  if(!selected)throw new Error('The selected state is no longer in the state directory. Please reload and select it again.');
  const stateName=String(selected.name||'').toLowerCase().trim()
-  .replace(/\\s+(state|states)$/,'').replace(/\\s+/g,' ');
+  .replace(/\s+(state|states)$/,'').replace(/\s+/g,' ');
  const normalizedState=stateAliases[stateName]||stateName.replaceAll(' ','-');
  const stateId=inecStateIds[normalizedState]||0;
  if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register. No other state will be shown.');
  const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
- const returnedState=String(d.state||'').toLowerCase().trim().replace(/\\s+(state|states)$/,'').replace(/\\s+/g,' ');
- const expectedState=stateName;
+ const returnedState=String(d.state||'').toLowerCase().trim().replace(/\s+(state|states)$/,'').replace(/\s+/g,' ');
  const canonicalReturned=stateAliases[returnedState]||returnedState.replaceAll(' ','-');
  if(canonicalReturned!==normalizedState)throw new Error('State mismatch: you selected '+selected.name+' but the polling-unit source returned '+(d.state||'an unknown state')+'. No markers were displayed.');
  const list=d.pollingUnits||[];let mapped=0;const bounds=[];
