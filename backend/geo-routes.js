@@ -202,6 +202,7 @@ function registerGeoRoutes(app) {
 
 
     // Geographic map deployment marker: admin polling-unit search and OSRM route UI are deployed with this backend revision.
+// Map register-search safety: searches must preserve unmapped units without inventing coordinates.
 // INEC CVR polling-unit hierarchy and locator coordinates.
     // Files are mirrored from public INEC CVR portal responses; no coordinates are generated.
     const inecStateFiles = {
