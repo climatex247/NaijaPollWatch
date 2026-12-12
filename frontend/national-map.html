@@ -45,7 +45,14 @@ button{background:#0c477e;color:white;border:0;cursor:pointer}button:disabled{op
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const inecStateOrder=['abia','adamawa','akwa-ibom','anambra','bauchi','bayelsa','benue','borno','cross-river','delta','ebonyi','edo','ekiti','enugu','fct','gombe','imo','jigawa','kaduna','kano','katsina','kebbi','kogi','kwara','lagos','nasarawa','niger','ogun','ondo','osun','oyo','plateau','rivers','sokoto','taraba','yobe','zamfara'];
+const inecStateIds = {
+ 'abia':1,'adamawa':2,'akwa-ibom':3,'anambra':4,'bauchi':5,'bayelsa':6,
+ 'benue':7,'borno':8,'cross-river':9,'delta':10,'ebonyi':11,'edo':12,
+ 'ekiti':13,'enugu':14,'fct':15,'gombe':16,'imo':17,'jigawa':18,
+ 'kaduna':19,'kano':20,'katsina':21,'kebbi':22,'kogi':23,'kwara':24,
+ 'lagos':25,'nasarawa':26,'niger':27,'ogun':28,'ondo':29,'osun':30,
+ 'oyo':31,'plateau':32,'rivers':33,'sokoto':34,'taraba':35,'yobe':36,'zamfara':37
+};
 const stateAliases={'federal capital territory':'fct','fct':'fct','akwa ibom':'akwa-ibom','cross river':'cross-river'};
 const map=L.map('map').setView([9.2,8.0],6);
 const base=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
@@ -110,7 +117,18 @@ async function loadIncidents(){
 async function loadUnits(){
  unitsLayer.clearLayers();$('unitCount').textContent='0';$('mappedCount').textContent='0';
  if(!selectedStateId){$('unitCount').textContent='Select a state';$('mappedCount').textContent='—';return}
- const selected=states.find(s=>String(s.code)===String(selectedStateId));const stateName=selected?selected.name.toLowerCase().trim():'';const normalizedState=stateAliases[stateName]||stateName.replaceAll(' ','-');const stateId=selected?inecStateOrder.indexOf(normalizedState)+1:0;if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register.');const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
+ const selected=states.find(s=>String(s.code)===String(selectedStateId));
+ if(!selected)throw new Error('The selected state is no longer in the state directory. Please reload and select it again.');
+ const stateName=String(selected.name||'').toLowerCase().trim()
+  .replace(/\\s+(state|states)$/,'').replace(/\\s+/g,' ');
+ const normalizedState=stateAliases[stateName]||stateName.replaceAll(' ','-');
+ const stateId=inecStateIds[normalizedState]||0;
+ if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register. No other state will be shown.');
+ const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
+ const returnedState=String(d.state||'').toLowerCase().trim().replace(/\\s+(state|states)$/,'').replace(/\\s+/g,' ');
+ const expectedState=stateName;
+ const canonicalReturned=stateAliases[returnedState]||returnedState.replaceAll(' ','-');
+ if(canonicalReturned!==normalizedState)throw new Error('State mismatch: you selected '+selected.name+' but the polling-unit source returned '+(d.state||'an unknown state')+'. No markers were displayed.');
  const list=d.pollingUnits||[];let mapped=0;const bounds=[];
  list.forEach(p=>{
   const lat=Number(p.latitude),lng=Number(p.longitude);
