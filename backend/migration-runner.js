@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 async function runMigrations(pool) {
     const directory = path.join(__dirname, 'migrations');
     const files = (await fs.readdir(directory))
-        .filter(name => /^\\d{3}-.*\\.sql$/.test(name))
+        .filter(name => /^\d{3}-.*\.sql$/.test(name))
         .sort((a, b) => a.localeCompare(b));
 
     const client = await pool.connect();
