@@ -4,8 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-async function runMigrations(pool) {
-    const directory = path.join(__dirname, 'migrations');
+async function runMigrations(pool, options = {}) {
+    const directory = options.directory || path.join(__dirname, 'migrations');
     const files = (await fs.readdir(directory))
         .filter(name => /^\d{3}-.*\.sql$/.test(name))
         .sort((a, b) => a.localeCompare(b));
