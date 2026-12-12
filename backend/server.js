@@ -1,4 +1,4 @@
-/* Deployment marker: publish the messaging conversation fix and frontend assets from the backend-root Render service. */
+/* Deployment marker: deploy messaging and authenticated community photo access fixes. */
 const path = require('path');
 
 require('dotenv').config({
