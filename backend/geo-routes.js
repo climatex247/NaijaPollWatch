@@ -219,8 +219,30 @@ function registerGeoRoutes(app) {
 
     app.get('/api/geo/polling-units-map', async (req, res) => {
         try {
-            const stateId = String(req.query.stateId || '').replace(/^0+(?=\d)/, '');
-            const slug = inecStateFiles[stateId];
+            const requestedState = String(req.query.stateId || '').trim();
+            const knownStates = geo.states();
+            // The reference hierarchy uses state codes; the public INEC mirror
+            // uses numeric file IDs. Accept either and resolve to the mirror ID.
+            let stateId = requestedState.replace(/^0+(?=\\d)/, '');
+            let slug = inecStateFiles[stateId];
+            if (!slug && requestedState) {
+                const selectedState = knownStates.find(item =>
+                    String(item.code).toLowerCase() === requestedState.toLowerCase()
+                    || String(item.id || '').toLowerCase() === requestedState.toLowerCase()
+                );
+                if (selectedState) {
+                    const normalizedName = String(selectedState.name || '')
+                        .toLowerCase().replace(/[^a-z]/g, '');
+                    const match = Object.entries(inecStateFiles).find(([, fileSlug]) =>
+                        fileSlug.replace(/[^a-z]/g, '') === normalizedName
+                        || (fileSlug === 'fct' && /federalcapitalterritory|abuja/.test(normalizedName))
+                    );
+                    if (match) {
+                        stateId = match[0];
+                        slug = match[1];
+                    }
+                }
+            }
             if (!slug) {
                 return res.status(400).json({ success: false, message: 'Select a valid INEC state.' });
             }
