@@ -3,164 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>National Map | Naija Poll Watch</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<title>Polling Unit Street Navigation | Naija Poll Watch</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#172033;font:15px Arial,sans-serif}
-header{background:#092d55;color:#fff;padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-header h1{font-size:21px;margin:0}header p{margin:6px 0 0;color:#d2e0ef;font-size:13px}
-header a{color:#fff}main{max-width:1500px;margin:20px auto;padding:0 14px}
-.panel{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 3px 14px #14243a12}
-.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
-label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#40536c}
-select,button{padding:11px 12px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff}
-button{background:#0c477e;color:white;border:0;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
-#map{height:min(70vh,720px);min-height:430px;border-radius:10px;background:#e8eef5}
-.status{font-size:13px;color:#52657d;margin:10px 0 0;line-height:1.5}
-.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:12px}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
-.stats{display:flex;gap:20px;flex-wrap:wrap;font-size:13px;color:#52657d}.stats strong{color:#102e50}
-.note{font-size:12px;color:#66768a;line-height:1.5}
-@media(max-width:600px){#map{height:62vh;min-height:390px}.panel{padding:12px}}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#172033;font:15px Arial,sans-serif}header{background:#092d55;color:#fff;padding:16px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header h1{font-size:20px;margin:0}header p{margin:5px 0 0;color:#d2e0ef;font-size:13px}header a{color:#fff}main{max-width:1500px;margin:18px auto;padding:0 12px}.panel{background:#fff;border-radius:12px;padding:15px;margin-bottom:14px;box-shadow:0 3px 14px #14243a12}.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:11px;align-items:end}label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#40536c}select,input,button{width:100%;min-height:42px;padding:10px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px;background:#fff;color:#172033}button{background:#0c477e;color:#fff;border:0;cursor:pointer;font-weight:600}button.secondary{background:#e8f0f8;color:#123b61;border:1px solid #cbd5e1}button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.actions button{width:auto;flex:1 1 160px}.status{font-size:13px;color:#52657d;margin:10px 0 0;line-height:1.5}#map{height:65vh;min-height:390px;border-radius:10px;background:#e8eef5}.stats{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#52657d;margin-top:10px}.stats strong{color:#102e50}.route-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:14px}.directions{max-height:340px;overflow:auto;padding-left:22px;margin:8px 0}.directions li{padding:7px 4px;border-bottom:1px solid #edf1f5;font-size:13px;line-height:1.4}.small{font-size:12px;color:#66768a;line-height:1.5}.destination{font-size:13px;line-height:1.5;color:#31445c;margin-top:8px}@media(max-width:760px){.route-grid{grid-template-columns:1fr}#map{height:58vh;min-height:360px}.panel{padding:12px}}
 </style>
 </head>
 <body>
-<header><div><h1>🇳🇬 NAIJA POLL WATCH</h1><p>National Polling Unit & Incident Map</p></div><a href="/admin-situation.html">Back to Command Centre</a></header>
+<header><div><h1>🇳🇬 NAIJA POLL WATCH</h1><p>Polling Unit Finder & Street-Level Navigation</p></div><a href="/admin-situation.html">Back to Command Centre</a></header>
 <main>
 <section class="panel">
+ <h2 style="margin:0 0 12px;font-size:18px">Find a polling unit</h2>
  <div class="controls">
-  <label>State<select id="state"><option value="">All Nigeria</option></select></label>
-  <label>Map layer<select id="layer"><option value="both">Polling units + incidents</option><option value="incidents">Incidents only</option><option value="units">Polling units only</option></select></label>
-  <button id="refresh">Refresh map</button>
-  <button id="locate" type="button">Use my location</button>
+  <label>State<select id="state"><option value="">Select state</option></select></label>
+  <label>Local Government Area<select id="lga" disabled><option value="">Select LGA</option></select></label>
+  <label>Ward<select id="ward" disabled><option value="">Select ward</option></select></label>
+  <label>Polling unit<select id="unit" disabled><option value="">Select polling unit</option></select></label>
+  <label>Search polling units<input id="search" type="search" placeholder="Type polling-unit name or code" disabled></label>
  </div>
- <p class="status" id="status" role="status">Loading map services…</p>
- <div class="stats"><span>Polling units loaded: <strong id="unitCount">0</strong></span><span>Units with coordinates: <strong id="mappedCount">0</strong></span><span>Incidents plotted: <strong id="incidentCount">0</strong></span></div>
- <div class="legend"><span><i class="dot" style="background:#1769aa"></i>Polling unit</span><span><i class="dot" style="background:#d62828"></i>Critical/high incident</span><span><i class="dot" style="background:#e99b22"></i>Other incident</span><span><i class="dot" style="background:#16845d"></i>Your location</span></div>
+ <div class="actions"><button id="locate" type="button">Use my current GPS location</button><button id="route" type="button" disabled>Show road route to polling unit</button><button id="clear" class="secondary" type="button">Clear route</button></div>
+ <p class="status" id="status" role="status" aria-live="polite">Choose a state, LGA, ward and polling unit.</p>
+ <div class="stats"><span>Polling units in selected state: <strong id="unitCount">—</strong></span><span>Units with official locator coordinates: <strong id="mappedCount">—</strong></span></div>
+ <div class="destination" id="destination"></div>
 </section>
-<section class="panel"><div id="map" aria-label="Interactive OpenStreetMap of Nigeria"></div><p class="note">Map © OpenStreetMap contributors. Polling-unit locations are drawn only where source coordinates are available. Unverified or missing coordinates are not invented. Incident markers are visible only to authorized administrators.</p></section>
+<section class="route-grid">
+ <div class="panel"><div id="map" aria-label="Street map and route to selected polling unit"></div><p class="small">Street map © OpenStreetMap contributors. Routing provided by OSRM. Road coverage and GPS accuracy depend on available data and device permissions.</p></div>
+ <div class="panel"><h2 style="font-size:17px;margin:0">Route directions</h2><p class="small" id="routeSummary">Select a polling unit and allow GPS to calculate a route from your current position.</p><ol class="directions" id="directions"><li>No route calculated yet.</li></ol><p class="small">If a polling unit has no verified coordinates, the map will attempt a place-name lookup. Always confirm the displayed destination with local/INEC information before travelling.</p></div>
+</section>
+<section class="panel"><h3 style="font-size:15px;margin:0 0 7px">Election incident markers</h3><p class="small">Incident markers are intentionally not mixed into member navigation. Authorized administrators can continue using the incident management pages.</p></section>
 </main>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="/auth-client.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const inecStateIds = {
- 'abia':1,'adamawa':2,'akwa-ibom':3,'anambra':4,'bauchi':5,'bayelsa':6,
- 'benue':7,'borno':8,'cross-river':9,'delta':10,'ebonyi':11,'edo':12,
- 'ekiti':13,'enugu':14,'fct':15,'gombe':16,'imo':17,'jigawa':18,
- 'kaduna':19,'kano':20,'katsina':21,'kebbi':22,'kogi':23,'kwara':24,
- 'lagos':25,'nasarawa':26,'niger':27,'ogun':28,'ondo':29,'osun':30,
- 'oyo':31,'plateau':32,'rivers':33,'sokoto':34,'taraba':35,'yobe':36,'zamfara':37
-};
-const stateAliases={'federal capital territory':'fct','fct':'fct','akwa ibom':'akwa-ibom','cross river':'cross-river'};
 const map=L.map('map').setView([9.2,8.0],6);
-const base=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
-base.on('tileerror',()=>setStatus('Map tiles could not load. Check your internet connection or try again later.'));
-base.addTo(map);
-const unitsLayer=L.layerGroup().addTo(map),incidentsLayer=L.layerGroup().addTo(map),userLayer=L.layerGroup().addTo(map);
-let states=[],incidents=[],selectedStateId='';
-function setStatus(s){$('status').textContent=s}
-async function token(){
- if(window.NPW_AUTH_READY) await window.NPW_AUTH_READY;
- if(typeof window.NPW_GET_JWT==='function'){
-  const value=await window.NPW_GET_JWT();
-  if(value)return value;
- }
- if(window.NPW_AUTH&&typeof window.NPW_AUTH.getJWTToken==='function'){
-  const value=await window.NPW_AUTH.getJWTToken();
-  if(value)return value;
- }
- return sessionStorage.getItem('npw_token')||sessionStorage.getItem('accessToken')||localStorage.getItem('npw_token')||localStorage.getItem('accessToken')||localStorage.getItem('authToken')||localStorage.getItem('token')||'';
-}
-async function request(url,auth){
- const headers={};if(auth){const t=await token();if(!t)throw new Error('Please sign in with an administrator account to view incident markers.');headers.Authorization='Bearer '+t;}
- const response=await fetch(url,{headers,credentials:'same-origin'});
- const data=await response.json().catch(()=>({message:'Invalid server response'}));
- if(!response.ok)throw new Error(data.message||('Request failed ('+response.status+')'));
- return data;
-}
-function safePopup(title,rows){
- const box=document.createElement('div');const h=document.createElement('strong');h.textContent=title;box.appendChild(h);
- rows.forEach(([label,value])=>{const p=document.createElement('p');p.style.margin='5px 0';const b=document.createElement('b');b.textContent=label+': ';p.append(b,document.createTextNode(value==null||value===''?'Not provided':String(value)));box.appendChild(p)});
- return box;
-}
-function marker(lat,lng,color,title,rows,layer){
- const m=L.circleMarker([lat,lng],{radius:6,color,fillColor:color,fillOpacity:.85,weight:1});
- m.bindPopup(safePopup(title,rows));m.addTo(layer);return m;
-}
-function refreshLayerVisibility(){
- const layer=$('layer').value;
- if(map.hasLayer(unitsLayer))map.removeLayer(unitsLayer);
- if(map.hasLayer(incidentsLayer))map.removeLayer(incidentsLayer);
- if(layer!=='incidents')unitsLayer.addTo(map);
- if(layer!=='units')incidentsLayer.addTo(map);
-}
-async function loadStates(){
- const d=await request('/api/geo/states',false);states=d.states||[];
- states.forEach(s=>{const o=document.createElement('option');o.value=String(s.code);o.textContent=s.name;$('state').appendChild(o)});
-}
-async function loadIncidents(){
- incidentsLayer.clearLayers();incidents=[];
- const query=new URLSearchParams({limit:'1000',offset:'0'});if(selectedStateId)query.set('stateCode',selectedStateId);const d=await request('/api/incidents?'+query.toString(),true);incidents=d.incidents||[];
- let plotted=0;
- incidents.forEach(i=>{
-  const lat=Number(i.latitude),lng=Number(i.longitude);
-  if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat < -90||lat>90||lng < -180||lng>180)return;
-  const serious=['critical','high'].includes(String(i.severity).toLowerCase());
-  marker(lat,lng,serious?'#d62828':'#e99b22',i.title||'Election incident',[
-   ['Reference',i.incident_reference],['Type',i.incident_type],['Severity',i.severity],['Status',i.status],['State code',i.state_code],['LGA code',i.lga_code],['Ward code',i.ward_code],['Polling unit code',i.polling_unit_code],['Occurred',i.occurred_at],['Description',i.description]
-  ],incidentsLayer);plotted++;
- });
- $('incidentCount').textContent=plotted;
-}
-async function loadUnits(){
- unitsLayer.clearLayers();$('unitCount').textContent='0';$('mappedCount').textContent='0';
- if(!selectedStateId){$('unitCount').textContent='Select a state';$('mappedCount').textContent='—';return}
- const selected=states.find(s=>String(s.code)===String(selectedStateId));
- if(!selected)throw new Error('The selected state is no longer in the state directory. Please reload and select it again.');
- const stateName=String(selected.name||'').toLowerCase().trim()
-  .replace(/\s+(state|states)$/,'').replace(/\s+/g,' ');
- const normalizedState=stateAliases[stateName]||stateName.replaceAll(' ','-');
- const stateId=inecStateIds[normalizedState]||0;
- if(!stateId)throw new Error('The selected state could not be matched to the INEC polling-unit register. No other state will be shown.');
- const d=await request('/api/geo/polling-units-map?stateId='+stateId,false);
- const returnedState=String(d.state||'').toLowerCase().trim().replace(/\s+(state|states)$/,'').replace(/\s+/g,' ');
- const canonicalReturned=stateAliases[returnedState]||returnedState.replaceAll(' ','-');
- if(canonicalReturned!==normalizedState)throw new Error('State mismatch: you selected '+selected.name+' but the polling-unit source returned '+(d.state||'an unknown state')+'. No markers were displayed.');
- const list=d.pollingUnits||[];let mapped=0;const bounds=[];
- list.forEach(p=>{
-  const lat=Number(p.latitude),lng=Number(p.longitude);
-  if(p.latitude===null||p.longitude===null||!Number.isFinite(lat)||!Number.isFinite(lng))return;
-  marker(lat,lng,'#1769aa',p.name||'Polling unit',[['Code',p.code],['LGA',p.lga],['Ward',p.ward],['Coordinates source',p.coordinateSource]],unitsLayer);
-  mapped++;bounds.push([lat,lng]);
- });
- $('unitCount').textContent=list.length;$('mappedCount').textContent=mapped;
- if(bounds.length)map.fitBounds(bounds,{padding:[25,25],maxZoom:12});
-}
-async function refresh(){
- $('refresh').disabled=true;setStatus('Loading polling-unit and incident information…');
- try{
-  await loadIncidents();
-  await loadUnits();
-  refreshLayerVisibility();
-  if(!selectedStateId){setStatus($('layer').value==='units'?'Choose a state to load its polling-unit markers. The All Nigeria view does not draw every polling unit at once.':'All Nigeria view: incident overview. Polling-unit markers load after you select a state, to keep the map responsive.');}else{setStatus('Map updated for the selected state. '+incidents.length+' incident records retrieved. Only incidents and polling units with valid coordinates appear as markers.');}
- }catch(e){setStatus(e.message);console.error(e)}
- finally{$('refresh').disabled=false}
-}
-$('state').addEventListener('change',async()=>{selectedStateId=$('state').value;await refresh();if(!selectedStateId)map.setView([9.2,8],6)});
-$('layer').addEventListener('change',refreshLayerVisibility);
-$('refresh').addEventListener('click',refresh);
-$('locate').addEventListener('click',()=>{
- if(!navigator.geolocation){setStatus('This browser does not support GPS.');return}
- setStatus('Requesting your GPS location…');
- navigator.geolocation.getCurrentPosition(pos=>{
-  userLayer.clearLayers();const lat=pos.coords.latitude,lng=pos.coords.longitude;
-  L.circleMarker([lat,lng],{radius:9,color:'#16845d',fillColor:'#16845d',fillOpacity:1}).bindPopup('Your current device location').addTo(userLayer).openPopup();
-  map.setView([lat,lng],15);setStatus('Your location is shown on this device only; it has not been submitted as an incident.');
- },err=>setStatus('GPS unavailable: '+err.message),{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
-});
-(async()=>{try{await loadStates();await refresh()}catch(e){setStatus(e.message);console.error(e)}})();
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+const targetLayer=L.layerGroup().addTo(map),originLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map);
+const inecStateIds={'abia':1,'adamawa':2,'akwa-ibom':3,'anambra':4,'bauchi':5,'bayelsa':6,'benue':7,'borno':8,'cross-river':9,'delta':10,'ebonyi':11,'edo':12,'ekiti':13,'enugu':14,'fct':15,'gombe':16,'imo':17,'jigawa':18,'kaduna':19,'kano':20,'katsina':21,'kebbi':22,'kogi':23,'kwara':24,'lagos':25,'nasarawa':26,'niger':27,'ogun':28,'ondo':29,'osun':30,'oyo':31,'plateau':32,'rivers':33,'sokoto':34,'taraba':35,'yobe':36,'zamfara':37};
+const aliases={'federal capital territory':'fct','fct':'fct','akwa ibom':'akwa-ibom','cross river':'cross-river'};
+let states=[],allUnits=[],selectedUnit=null,userPosition=null,lastRoute=null;
+function status(s){$('status').textContent=s}
+async function getJson(url){const r=await fetch(url,{credentials:'same-origin'});const d=await r.json().catch(()=>({message:'Invalid server response'}));if(!r.ok)throw new Error(d.message||'Request failed ('+r.status+')');return d}
+function norm(s){return String(s||'').toLowerCase().trim().replace(/\s+(state|states)$/,'').replace(/\s+/g,' ')}
+function fill(select,placeholder,items,disabled){select.replaceChildren();const first=document.createElement('option');first.value='';first.textContent=placeholder;select.appendChild(first);items.forEach(item=>{const o=document.createElement('option');o.value=item.value;o.textContent=item.label;select.appendChild(o)});select.disabled=!!disabled}
+async function init(){try{const d=await getJson('/api/geo/states');states=d.states||[];fill($('state'),'Select state',states.map(s=>({value:s.code,label:s.name})),false);status('Select a state to load its verified polling-unit register.')}catch(e){status('Could not load state list: '+e.message)}}
+function unique(values){return [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b))}
+async function loadStateUnits(){const state=states.find(s=>String(s.code)===$('state').value);if(!state)return;const key=norm(state.name);const slug=aliases[key]||key.replaceAll(' ','-');const stateId=inecStateIds[slug];if(!stateId)throw new Error('Cannot match selected state to the INEC polling-unit register.');status('Loading polling units for '+state.name+'…');const d=await getJson('/api/geo/polling-units-map?stateId='+stateId);if(norm(d.state)!==key)throw new Error('State mismatch: selected '+state.name+' but source returned '+d.state+'. No locations displayed.');allUnits=d.pollingUnits||[];$('unitCount').textContent=allUnits.length.toLocaleString();$('mappedCount').textContent=allUnits.filter(p=>validPoint(p)).length.toLocaleString();fill($('lga'),'Select LGA',unique(allUnits.map(p=>p.lga)).map(x=>({value:x,label:x})),false);fill($('ward'),'Select ward',[] ,true);fill($('unit'),'Select polling unit',[],true);$('search').disabled=true;selectedUnit=null;$('route').disabled=true;$('destination').textContent='';targetLayer.clearLayers();routeLayer.clearLayers();status(state.name+': '+allUnits.length.toLocaleString()+' polling units loaded. Choose an LGA to continue.');}
+function validPoint(p){const lat=Number(p.latitude),lng=Number(p.longitude);return p.latitude!==null&&p.longitude!==null&&Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=4&&lat<=14&&lng>=2&&lng<=15}
+function updateWards(){const lga=$('lga').value;const wards=unique(allUnits.filter(p=>p.lga===lga).map(p=>p.ward));fill($('ward'),'Select ward',wards.map(x=>({value:x,label:x})),!lga);fill($('unit'),'Select polling unit',[],true);$('search').disabled=true;selectedUnit=null;$('route').disabled=true}
+function updateUnits(){const lga=$('lga').value,ward=$('ward').value;const units=allUnits.filter(p=>p.lga===lga&&p.ward===ward);renderUnits(units);$('search').disabled=!ward}
+function renderUnits(units){fill($('unit'),'Select polling unit',units.map((p,i)=>({value:String(i),label:(p.name||'Unnamed polling unit')+(p.code?' — '+p.code:'')+(validPoint(p)?'':' (no pin)')})),!units.length);$('unit').dataset.list=JSON.stringify(units.map(p=>p.id));}
+function selectUnit(){const lga=$('lga').value,ward=$('ward').value;const list=allUnits.filter(p=>p.lga===lga&&p.ward===ward);selectedUnit=list[Number($('unit').value)]||null;$('route').disabled=!selectedUnit;$('destination').textContent=selectedUnit?'Destination: '+[$('state').selectedOptions[0]?.textContent,lga,ward,selectedUnit.name,selectedUnit.code].filter(Boolean).join(' • '):'';targetLayer.clearLayers();routeLayer.clearLayers();if(selectedUnit&&validPoint(selectedUnit)){const lat=Number(selectedUnit.latitude),lng=Number(selectedUnit.longitude);L.marker([lat,lng]).bindPopup('<b>Selected polling unit</b><br>'+escapeHtml(selectedUnit.name||'Polling unit')).addTo(targetLayer);map.setView([lat,lng],16);status('Polling-unit locator coordinates found. Allow GPS, then tap “Show road route”.')}else if(selectedUnit){status('No verified locator pin is available for this polling unit. The map will try an OpenStreetMap place search before routing.');}}
+function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function getPosition(){return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(new Error('This browser does not support GPS.'));navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),e=>reject(new Error(e.message)),{enableHighAccuracy:true,timeout:20000,maximumAge:30000})})}
+async function locate(){status('Requesting your device GPS location…');try{userPosition=await getPosition();originLayer.clearLayers();L.marker([userPosition.lat,userPosition.lng]).bindPopup('Your current GPS position').addTo(originLayer);map.setView([userPosition.lat,userPosition.lng],15);status('GPS location acquired (accuracy about '+Math.round(userPosition.accuracy)+' m). Select a polling unit and calculate the route.')}catch(e){status('GPS unavailable: '+e.message+'. Check browser location permission and device GPS.');}}
+async function resolveTarget(){if(validPoint(selectedUnit))return {lat:Number(selectedUnit.latitude),lng:Number(selectedUnit.longitude),source:'INEC CVR locator coordinates'};const q=[selectedUnit.name,selectedUnit.ward,selectedUnit.lga,$('state').selectedOptions[0]?.textContent,'Nigeria'].filter(Boolean).join(', ');const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&country=ng&q='+encodeURIComponent(q);const r=await fetch(url,{headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('OpenStreetMap place lookup is temporarily unavailable.');const results=await r.json();if(!results.length)throw new Error('No mapped street/place coordinate found for this polling unit. Ask the local electoral office to verify its exact location; we will not invent a pin.');const best=results[0];return {lat:Number(best.lat),lng:Number(best.lon),source:'OpenStreetMap place-name match: '+best.display_name};}
+function instruction(step){const m=step.maneuver||{},type=m.type||'continue',mod=m.modifier?(' '+m.modifier):'';const road=step.name?' onto '+step.name:'';const phrases={depart:'Start',arrive:'Arrive at your destination',turn:'Turn'+mod, 'new name':'Continue',merge:'Merge'+mod, 'on ramp':'Take the ramp'+mod, 'off ramp':'Take the exit'+mod,fork:'Keep'+mod,roundabout:'Enter the roundabout', 'roundabout turn':'At the roundabout, take the exit',continue:'Continue'+mod};return (phrases[type]||'Continue'+mod)+road+'.';}
+async function calculateRoute(){if(!selectedUnit)return; $('route').disabled=true;status('Preparing destination and road route…');$('routeSummary').textContent='Calculating…';$('directions').replaceChildren();try{if(!userPosition)userPosition=await getPosition();originLayer.clearLayers();L.marker([userPosition.lat,userPosition.lng]).bindPopup('Your current GPS position').addTo(originLayer);const dest=await resolveTarget();targetLayer.clearLayers();L.marker([dest.lat,dest.lng]).bindPopup('<b>Polling unit destination</b><br>'+escapeHtml(selectedUnit.name||'Polling unit')).addTo(targetLayer);$('destination').textContent+=' • Location source: '+dest.source;const url='https://router.project-osrm.org/route/v1/driving/'+userPosition.lng+','+userPosition.lat+';'+dest.lng+','+dest.lat+'?overview=full&geometries=geojson&steps=true';const rr=await fetch(url);if(!rr.ok)throw new Error('Road routing service is temporarily unavailable.');const data=await rr.json();if(data.code!=='Ok'||!data.routes?.length)throw new Error('No drivable road route was returned. The destination may be off-road or not connected in the road network.');const route=data.routes[0];L.geoJSON(route.geometry,{style:{color:'#1266b1',weight:6,opacity:.85}}).addTo(routeLayer);const bounds=L.latLngBounds([[userPosition.lat,userPosition.lng],[dest.lat,dest.lng]]);routeLayer.eachLayer(layer=>{if(layer.getBounds)bounds.extend(layer.getBounds())});map.fitBounds(bounds,{padding:[30,30]});const km=(route.distance/1000).toFixed(1),mins=Math.round(route.duration/60);$('routeSummary').textContent='Driving route: '+km+' km • estimated '+(mins>=60?Math.floor(mins/60)+' hr '+mins%60+' min':mins+' min')+'. Times are estimates and can change with traffic and road conditions.';const steps=route.legs.flatMap(l=>l.steps||[]);steps.forEach(step=>{const li=document.createElement('li');li.textContent=instruction(step)+' ('+(step.distance>=1000?(step.distance/1000).toFixed(1)+' km':Math.round(step.distance)+' m')+')';$('directions').appendChild(li)});if(!steps.length){const li=document.createElement('li');li.textContent='Follow the blue route line to the polling unit.';$('directions').appendChild(li)}lastRoute=route;status('Road route displayed. Follow the blue line and verify the polling-unit location on arrival.')}catch(e){$('routeSummary').textContent='Route not available.';const li=document.createElement('li');li.textContent=e.message;$('directions').appendChild(li);status(e.message)}finally{$('route').disabled=!selectedUnit}}
+$('state').addEventListener('change',async()=>{try{if($('state').value)await loadStateUnits();else{allUnits=[];fill($('lga'),'Select LGA',[],true);fill($('ward'),'Select ward',[],true);fill($('unit'),'Select polling unit',[],true);$('unitCount').textContent='—';$('mappedCount').textContent='—';}}catch(e){status(e.message)}});
+$('lga').addEventListener('change',updateWards);$('ward').addEventListener('change',updateUnits);$('unit').addEventListener('change',selectUnit);$('search').addEventListener('input',()=>{const q=$('search').value.toLowerCase().trim();const lga=$('lga').value,ward=$('ward').value;const list=allUnits.filter(p=>p.lga===lga&&p.ward===ward&&(!q||[p.name,p.code].some(v=>String(v||'').toLowerCase().includes(q))));renderUnits(list);selectedUnit=null;$('route').disabled=true;});$('locate').addEventListener('click',locate);$('route').addEventListener('click',calculateRoute);$('clear').addEventListener('click',()=>{routeLayer.clearLayers();$('routeSummary').textContent='Route cleared. Choose a polling unit and calculate a new route.';$('directions').innerHTML='<li>No route calculated.</li>';lastRoute=null;status('Route cleared.')});
+init();
 })();
 </script>
 </body></html>
