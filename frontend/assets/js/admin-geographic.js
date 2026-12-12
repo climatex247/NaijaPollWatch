@@ -27,6 +27,7 @@
     states: [],
     pollingUnitLayer: null,
     pollingUnits: [],
+    roadRouteLayer: null,
     situationMarkers: [],
     situationLayerVisible: false
   };
@@ -383,7 +384,56 @@
         details.textContent = [data.state, unit.lga, unit.ward, "PU code: " + (unit.code || unit.id)].filter(Boolean).join(" · ");
         const source = document.createElement("small");
         source.textContent = "Coordinate source: " + unit.coordinateSource;
-        popup.append(title, details, source);
+        const directions = document.createElement("button");
+        directions.type = "button";
+        directions.textContent = "Get road directions from my GPS";
+        directions.style.cssText = "display:block;margin-top:8px;padding:8px 10px;background:#14532d;color:#fff;border:0;border-radius:6px;cursor:pointer";
+        directions.addEventListener("click", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          directions.disabled = true;
+          directions.textContent = "Finding route…";
+          if (!navigator.geolocation) {
+            directions.disabled = false;
+            directions.textContent = "GPS unavailable on this device";
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(async position => {
+            try {
+              const from = [position.coords.longitude, position.coords.latitude];
+              const to = [unit.longitude, unit.latitude];
+              const url = "https://router.project-osrm.org/route/v1/driving/"
+                + from.join(",") + ";" + to.join(",")
+                + "?overview=full&geometries=geojson&steps=true";
+              const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+              const routeData = await response.json();
+              if (!response.ok || routeData.code !== "Ok" || !routeData.routes?.length) {
+                throw new Error("No drivable road route was returned for this location.");
+              }
+              if (state.roadRouteLayer) state.map.removeLayer(state.roadRouteLayer);
+              const route = routeData.routes[0];
+              state.roadRouteLayer = L.geoJSON(route.geometry, {
+                style: { color: "#7c3aed", weight: 6, opacity: 0.85 }
+              }).addTo(state.map);
+              state.map.fitBounds(state.roadRouteLayer.getBounds(), { padding: [35, 35] });
+              const km = (route.distance / 1000).toFixed(1);
+              const mins = Math.round(route.duration / 60);
+              directions.textContent = "Road route: " + km + " km · about " + mins + " min";
+              directions.disabled = false;
+              const routeNote = document.createElement("p");
+              routeNote.textContent = "OSRM / OpenStreetMap road-network estimate. Confirm road conditions locally before dispatch.";
+              routeNote.style.cssText = "font-size:12px;color:#475569;margin:6px 0 0";
+              popup.appendChild(routeNote);
+            } catch (error) {
+              directions.disabled = false;
+              directions.textContent = error.message || "Route unavailable";
+            }
+          }, error => {
+            directions.disabled = false;
+            directions.textContent = error.code === 1 ? "Allow GPS permission and try again" : "Could not get your GPS location";
+          }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+        });
+        popup.append(title, details, source, directions);
         marker.bindPopup(popup);
         marker.addTo(state.pollingUnitLayer);
         bounds.push([unit.latitude, unit.longitude]);
