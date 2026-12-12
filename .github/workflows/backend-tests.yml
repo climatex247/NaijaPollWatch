@@ -37,11 +37,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - name: Install backend dependencies
+      - name: Install backend dependencies and synchronize the existing lockfile
         working-directory: backend
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Run unit and PostgreSQL integration tests
         working-directory: backend
         run: npm test
