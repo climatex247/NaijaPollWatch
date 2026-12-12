@@ -256,44 +256,84 @@ function registerGeoRoutes(app) {
                 throw lastError || new Error('Source request failed.');
             }
 
-            const hierarchy = await fetchJsonWithRetry(hierarchyUrl);
+            let hierarchy = null;
             let coordinates = {};
+            let units = [];
+            let stateName = '';
+
+            // First try the public INEC CVR mirror for the richer hierarchy and locator points.
             try {
-                coordinates = await fetchJsonWithRetry(coordinatesUrl, 2);
-            } catch (error) {
-                console.warn('INEC polling-unit coordinates unavailable; returning the full register without map pins:', error.message);
-            }
-            const units = [];
+                hierarchy = await fetchJsonWithRetry(hierarchyUrl);
+                stateName = hierarchy.name || '';
+                try {
+                    coordinates = await fetchJsonWithRetry(coordinatesUrl, 2);
+                } catch (error) {
+                    console.warn('INEC polling-unit coordinates unavailable; returning the full register without map pins:', error.message);
+                }
 
-            for (const lga of hierarchy.lgas || []) {
-                for (const ward of lga.wards || []) {
-                    for (const pu of ward.pus || []) {
-                        const point = coordinates[String(pu.id)] || {};
-                        const lat = Number(point.lat);
-                        const lng = Number(point.lng);
-                        const valid = Number.isFinite(lat) && Number.isFinite(lng)
-                            && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15;
+                for (const lga of hierarchy.lgas || []) {
+                    for (const ward of lga.wards || []) {
+                        for (const pu of ward.pus || []) {
+                            const point = coordinates[String(pu.id)] || {};
+                            const lat = Number(point.lat);
+                            const lng = Number(point.lng);
+                            const valid = Number.isFinite(lat) && Number.isFinite(lng)
+                                && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15;
 
-                        units.push({
-                            id: String(pu.id),
-                            code: pu.code || '',
-                            name: pu.name || '',
-                            lga: lga.name || '',
-                            lgaCode: lga.code || '',
-                            ward: ward.name || '',
-                            wardCode: ward.code || '',
-                            latitude: valid ? lat : null,
-                            longitude: valid ? lng : null,
-                            coordinateSource: valid ? 'INEC CVR locator' : null
-                        });
+                            units.push({
+                                id: String(pu.id),
+                                code: pu.code || '',
+                                name: pu.name || '',
+                                lga: lga.name || '',
+                                lgaCode: lga.code || '',
+                                ward: ward.name || '',
+                                wardCode: ward.code || '',
+                                latitude: valid ? lat : null,
+                                longitude: valid ? lng : null,
+                                coordinateSource: valid ? 'INEC CVR locator' : null
+                            });
+                        }
+                    }
+                }
+            } catch (sourceError) {
+                // Keep the member/admin polling-unit directory usable if GitHub or
+                // the public mirror is unavailable. The bundled INEC geography
+                // package supplies names and hierarchy, but not map coordinates.
+                console.warn('INEC CVR mirror unavailable; using bundled polling-unit register:', sourceError.message);
+                const state = geo.states().find(item => Number(item.code) === Number(stateId));
+                if (!state) throw sourceError;
+                stateName = state.name;
+
+                for (const lga of geo.lgas({ state: state.name })) {
+                    for (const ward of geo.wards({ state: state.name, lga: lga.name })) {
+                        for (const pu of geo.pollingUnits({
+                            state: state.name,
+                            lga: lga.name,
+                            ward: ward.name
+                        })) {
+                            units.push({
+                                id: String(pu.portal_id || pu.full_code || pu.code),
+                                code: pu.code || '',
+                                name: pu.name || '',
+                                lga: lga.name || '',
+                                lgaCode: lga.code || '',
+                                ward: ward.name || '',
+                                wardCode: ward.code || '',
+                                latitude: null,
+                                longitude: null,
+                                coordinateSource: null
+                            });
+                        }
                     }
                 }
             }
 
             const data = {
                 success: true,
-                source: 'INEC CVR portal data (publicly mirrored; coordinates returned by INEC locator)',
-                state: hierarchy.name,
+                source: hierarchy
+                    ? 'Publicly mirrored INEC CVR register; locator coordinates where available'
+                    : 'Bundled nigeria-inec-geo polling-unit register fallback; coordinates unavailable',
+                state: stateName,
                 stateId,
                 total: units.length,
                 mapped: units.filter(unit => unit.latitude !== null).length,
