@@ -47,13 +47,8 @@ module.exports = function registerProfilePhotoRoutes(app, { pool, authenticate, 
 
   app.post('/api/members/profile/photos', authenticate, async (req, res) => {
     try {
-      const admin = await pool.query(
-        'SELECT role FROM public.admin_roles WHERE user_id = $1',
-        [String(getUserId(req))]
-      );
-      if (!admin.rowCount || admin.rows[0].role !== 'super_admin') {
-        return res.status(403).json({ success: false, message: 'Founder access is required to retrieve the member directory photographs.' });
-      }
+      // Profile photos are member-visible only after authentication. Return
+      // signed URLs for explicitly requested profile IDs; never expose storage keys.
       await ready;
       const ids = Array.isArray(req.body?.userIds)
         ? [...new Set(req.body.userIds.map(value => String(value).trim()).filter(Boolean))].slice(0, 50)
