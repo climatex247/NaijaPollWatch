@@ -1,6 +1,25 @@
 (() => {
   const $ = id => document.getElementById(id);
 
+  async function apiFetch(url, options = {}) {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await fetch(new URL(url, window.location.origin), {
+          cache: "no-store",
+          credentials: "same-origin",
+          ...options
+        });
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) {
+          await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+        }
+      }
+    }
+    throw new Error("The geographic service cannot be reached. Check your connection and tap Refresh Data.");
+  }
+
   const state = {
     map: null,
     markers: [],
@@ -307,7 +326,7 @@
     select.replaceChildren(new Option("Choose a state to load polling units", ""));
     $("registerState").replaceChildren(new Option("Select state", ""));
     try {
-      const response = await fetch("/api/geo/states", { cache: "no-store", credentials: "same-origin" });
+      const response = await apiFetch("/api/geo/states");
       const result = await response.json();
       if (!response.ok || !result.success || !Array.isArray(result.states)) {
         throw new Error(result.message || "The electoral state directory is unavailable.");
@@ -341,7 +360,7 @@
     const info = $("puNotice");
     info.textContent = "Loading INEC polling-unit register and available locator coordinates...";
     try {
-      const response = await fetch("/api/geo/polling-units-map?stateId=" + encodeURIComponent(stateId), { cache: "no-store" });
+      const response = await apiFetch("/api/geo/polling-units-map?stateId=" + encodeURIComponent(stateId));
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to load polling units.");
       state.pollingUnits = data.pollingUnits || [];
@@ -462,7 +481,7 @@
     first.textContent = placeholder;
     select.appendChild(first);
     select.disabled = true;
-    const response = await fetch(path, {cache:"no-store"});
+    const response = await apiFetch(path);
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || "Could not load geographic options.");
     (data[key] || []).forEach(item => {
