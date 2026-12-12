@@ -533,6 +533,8 @@ $('loadButton').addEventListener('click', loadIncidents);
 $('refreshButton').addEventListener('click', loadIncidents);
 
 loadStateFilter();
+initIncidentMap();
+loadIncidents();
 
 $('closeDetail').addEventListener('click', () => {
     $('detailPanel').classList.add('hidden');
