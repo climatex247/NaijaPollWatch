@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS public.polling_unit_coordinate_submissions (
   ward_name TEXT NOT NULL,
   latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN 4 AND 14),
   longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN 2 AND 15),
+  accuracy_m DOUBLE PRECISION CHECK (accuracy_m IS NULL OR (accuracy_m >= 0 AND accuracy_m <= 100000)),
   evidence_url TEXT,
   source_description TEXT NOT NULL CHECK (char_length(source_description) BETWEEN 10 AND 2000),
   submitted_by TEXT NOT NULL,
