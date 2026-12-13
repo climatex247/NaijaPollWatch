@@ -34,7 +34,7 @@ function registerPaystackDonationRoutes(app, { pool }) {
                     amount:String(amountNaira * 100),
                     currency:'NGN',
                     reference,
-                    callback_url: process.env.PAYSTACK_CALLBACK_URL || (process.env.PUBLIC_APP_URL || 'https://naija-poll-watch-mt5b.onrender.com') + '/donations/verify/',
+                    callback_url: process.env.PAYSTACK_CALLBACK_URL || (process.env.PUBLIC_APP_URL || 'https://naija-poll-watch-mt5b.onrender.com') + '/api/donations/verify',
                     metadata:{ custom_fields:[
                         {display_name:'Donor name', variable_name:'donor_name', value:name},
                         {display_name:'Message', variable_name:'donor_message', value:message}
