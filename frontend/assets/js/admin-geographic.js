@@ -419,7 +419,7 @@
         const details = document.createElement("p");
         details.textContent = [data.state, unit.lga, unit.ward, "PU code: " + (unit.code || unit.id)].filter(Boolean).join(" · ");
         const source = document.createElement("small");
-        source.textContent = "Coordinate source: " + unit.coordinateSource;
+        source.textContent = "Coordinate source: " + (unit.coordinateSource || "Public INEC CVR mirror") + ". Status: " + (unit.coordinateStatus || "published_unverified") + ". Not independently field-verified; confirm the exact polling-unit entrance before dispatch.";
         const directions = document.createElement("button");
         directions.type = "button";
         directions.textContent = "Get road directions from my GPS";
@@ -482,7 +482,7 @@
       const unmappedCount = state.pollingUnits.length - mappedCount;
       info.textContent = data.state + ": " + state.pollingUnits.length.toLocaleString()
         + " polling units in the register; " + mappedCount.toLocaleString()
-        + " have valid locator coordinates; " + unmappedCount.toLocaleString()
+         + " have published coordinates (not independently field-verified); " + unmappedCount.toLocaleString()
         + " have no valid published coordinates. Only coordinate-backed units are pinned.";
     } catch (error) {
       if (requestId !== state.pollingUnitRequest || stateId !== $("puState").value) return;
@@ -524,7 +524,7 @@
       state.map.setView([match.latitude, match.longitude], 16);
       markerEntry.marker.openPopup();
       $("puNotice").textContent = "Located on map: " + locationText
-        + ". Coordinate source: " + (match.coordinateSource || "not specified") + ". Verify the exact entrance locally.";
+        + ". Coordinate source: " + (match.coordinateSource || "public INEC CVR mirror") + ". Coordinates are not independently field-verified; verify the exact entrance locally.";
     });
   }
 
