@@ -341,11 +341,6 @@ const registerElectionObservationRoutes = require('./election-observations');
     app.use('/api/geo/polling-unit-coordinates', coordinateRouters.memberRouter);
     app.use('/api/admin', coordinateRouters.adminRouter);
 
-    const createPollingUnitCoordinateRouter = require('./polling-unit-coordinate-verification');
-    const coordinateRouters = createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, getUserId });
-    app.use('/api/geo/polling-unit-coordinates', coordinateRouters.memberRouter);
-    app.use('/api/admin', coordinateRouters.adminRouter);
-
     app.use('/api/admin', createAdminRouter(pool, authenticate, getUserId));
 
     app.use('/api/admin', createAdminPlatformRouter({
