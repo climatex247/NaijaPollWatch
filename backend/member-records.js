@@ -107,9 +107,32 @@ function createMemberRecordsRouter(pool, authenticate, getUserId) {
     try {
       const userId = String(getUserId(req));
       const result = await pool.query(
-        `SELECT id::text AS id, activity_type, description, reference_id, created_at
-         FROM public.member_activity WHERE user_id = $1
-         ORDER BY created_at DESC LIMIT 100`,
+        `SELECT id, activity_type, description, reference_id, created_at
+         FROM (
+           SELECT id::text AS id, activity_type, description, reference_id, created_at
+           FROM public.member_activity WHERE user_id = $1
+           UNION ALL
+           SELECT id::text, 'election_report_submitted',
+                  'Submitted election report: ' || COALESCE(report_reference, incident_category),
+                  report_reference, created_at
+           FROM public.election_reports WHERE user_id = $1
+           UNION ALL
+           SELECT id::text, 'election_incident_submitted',
+                  'Submitted election incident: ' || COALESCE(title, incident_type),
+                  incident_reference, created_at
+           FROM public.election_incidents WHERE reporter_user_id = $1
+           UNION ALL
+           SELECT id::text, 'polling_unit_observation_submitted',
+                  'Submitted polling-unit observation: ' || COALESCE(title, observation_type),
+                  observation_reference, created_at
+           FROM public.polling_unit_observations WHERE observer_user_id = $1
+           UNION ALL
+           SELECT id::text, 'observer_application_updated',
+                  'Observer application status: ' || status,
+                  observer_id, updated_at
+           FROM public.observer_applications WHERE user_id = $1
+         ) activity
+         ORDER BY created_at DESC LIMIT 200`,
         [userId]
       );
       res.json({ success: true, activities: result.rows });
