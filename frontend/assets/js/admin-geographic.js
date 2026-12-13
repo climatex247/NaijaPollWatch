@@ -422,7 +422,9 @@
         source.textContent = "Coordinate source: " + (unit.coordinateSource || "Public INEC CVR mirror") + ". Status: " + (unit.coordinateStatus || "published_unverified") + ". Not independently field-verified; confirm the exact polling-unit entrance before dispatch.";
         const directions = document.createElement("button");
         directions.type = "button";
-        directions.textContent = "Get road directions from my GPS";
+        directions.textContent = unit.coordinateStatus === "verified" ? "Get road directions from my GPS" : "Awaiting coordinate verification";
+        directions.disabled = unit.coordinateStatus !== "verified";
+        if (directions.disabled) directions.title = "Road navigation is enabled only after an administrator verifies the polling-unit coordinates.";
         directions.style.cssText = "display:block;margin-top:8px;padding:8px 10px;background:#14532d;color:#fff;border:0;border-radius:6px;cursor:pointer";
         directions.addEventListener("click", event => {
           event.preventDefault();
