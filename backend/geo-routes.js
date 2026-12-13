@@ -1,6 +1,7 @@
 const geo = require('nigeria-inec-geo');
 
-function registerGeoRoutes(app) {
+function registerGeoRoutes(app, options = {}) {
+    const pool = options.pool || null;
 
     app.get('/api/geo/states', (req, res) => {
         try {
@@ -360,6 +361,35 @@ function registerGeoRoutes(app) {
                 }
             }
 
+            // Database-approved coordinates take precedence over public mirror points.
+            // Only administrator-approved records are labelled verified.
+            if (pool) {
+                try {
+                    const approved = await pool.query(
+                        `SELECT polling_unit_id, latitude, longitude, verified_by, verified_at
+                         FROM public.verified_polling_unit_coordinates
+                         WHERE state_id = $1`,
+                        [String(stateId)]
+                    );
+                    const verifiedById = new Map(approved.rows.map(row => [String(row.polling_unit_id), row]));
+                    for (const unit of units) {
+                        const verified = verifiedById.get(String(unit.id));
+                        if (!verified) continue;
+                        const lat = Number(verified.latitude);
+                        const lng = Number(verified.longitude);
+                        if (!Number.isFinite(lat) || lat < 4 || lat > 14 ||
+                            !Number.isFinite(lng) || lng < 2 || lng > 15) continue;
+                        unit.latitude = lat;
+                        unit.longitude = lng;
+                        unit.coordinateSource = 'Naija Poll Watch administrator-reviewed submission';
+                        unit.coordinateStatus = 'verified';
+                        unit.coordinateVerifiedAt = verified.verified_at;
+                    }
+                } catch (error) {
+                    console.error('Approved polling-unit coordinate lookup failed:', error.message);
+                }
+            }
+
             const data = {
                 success: true,
                 source: hierarchy
@@ -369,6 +399,8 @@ function registerGeoRoutes(app) {
                 stateId,
                 total: units.length,
                 mapped: units.filter(unit => unit.latitude !== null).length,
+                verified: units.filter(unit => unit.coordinateStatus === 'verified').length,
+                publishedUnverified: units.filter(unit => unit.coordinateStatus === 'published_unverified').length,
                 unmapped: units.filter(unit => unit.latitude === null).length,
                 pollingUnits: units
             };
