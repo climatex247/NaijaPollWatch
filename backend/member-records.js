@@ -16,9 +16,12 @@ function createMemberRecordsRouter(pool, authenticate, getUserId) {
       const [profile, records, reports, incidents, observations, observerApplication] =
         await Promise.all([
           pool.query(
-            `SELECT membership_id, full_name, phone, membership_category,
-                    state, lga, ward, polling_unit, created_at, updated_at
-             FROM public.member_profiles WHERE user_id = $1 LIMIT 1`,
+            `SELECT p.membership_id, p.full_name, p.phone, p.membership_category,
+                    p.state, p.lga, p.ward, p.polling_unit, p.created_at, p.updated_at,
+                    u.email
+             FROM public.member_profiles p
+             LEFT JOIN neon_auth."user" u ON u.id::text = p.user_id
+             WHERE p.user_id = $1 LIMIT 1`,
             [userId]
           ),
           pool.query(
