@@ -71,6 +71,7 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
 
   // Review routes are mounted under /api/admin and require an admin role.
   const admin = express.Router();
+  admin.use(authenticate);
   admin.use(requireAdmin);
 
   admin.get('/geographic/coordinate-submissions', async (req, res) => {
