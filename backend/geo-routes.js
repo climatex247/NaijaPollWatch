@@ -319,7 +319,8 @@ function registerGeoRoutes(app) {
                                 wardCode: ward.code || '',
                                 latitude: valid ? lat : null,
                                 longitude: valid ? lng : null,
-                                coordinateSource: valid ? 'INEC CVR locator' : null
+                                coordinateSource: valid ? 'Public INEC CVR mirror (not independently verified)' : null,
+                                coordinateStatus: valid ? 'published_unverified' : 'missing'
                             });
                         }
                     }
@@ -362,7 +363,7 @@ function registerGeoRoutes(app) {
             const data = {
                 success: true,
                 source: hierarchy
-                    ? 'Publicly mirrored INEC CVR register; locator coordinates where available'
+                    ? 'Publicly mirrored INEC CVR register; published coordinates are not independently verified'
                     : 'Bundled nigeria-inec-geo polling-unit register fallback; coordinates unavailable',
                 state: stateName,
                 stateId,
