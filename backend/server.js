@@ -231,7 +231,6 @@ async function startServer() {
     const { authenticate, getUserId } = authContext;
     registerGeoRoutes(app, { pool, authenticate, getUserId });
 
-    const authContextUnused = authContext;
     // Profile avatars are used by the authenticated messaging and community interfaces.
     const registerProfilePhotoRoutes = require('./profile-photo');
     registerProfilePhotoRoutes(app, { pool, authenticate, getUserId });
@@ -336,6 +335,11 @@ const registerElectionObservationRoutes = require('./election-observations');
 
     const registerEducationRoutes = require('./education-centre');
     registerEducationRoutes(app, { pool, authenticate, getUserId });
+
+    const createPollingUnitCoordinateRouter = require('./polling-unit-coordinate-verification');
+    const coordinateRouters = createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, getUserId });
+    app.use('/api/geo/polling-unit-coordinates', coordinateRouters.memberRouter);
+    app.use('/api/admin', coordinateRouters.adminRouter);
 
     const createPollingUnitCoordinateRouter = require('./polling-unit-coordinate-verification');
     const coordinateRouters = createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, getUserId });
