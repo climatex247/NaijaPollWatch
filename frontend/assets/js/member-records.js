@@ -77,67 +77,48 @@
       heading.textContent = "Submitted records";
       recordsContainer.appendChild(heading);
       savedRecords.forEach(record => {
-        const card = document.createElement("article");
-        card.className = "record-card";
-        const title = document.createElement("h3");
-        title.textContent = record.title || record.record_type || "Member record";
-        const details = document.createElement("p");
-        const value = record.details;
-        details.textContent = typeof value === "string"
-          ? value
-          : value && typeof value === "object"
-            ? Object.entries(value).map(([key, item]) => key + ": " + String(item)).join(" · ")
-            : "";
-        const date = document.createElement("small");
-        date.textContent = safeDate(record.created_at);
-        card.append(title, details, date);
-        recordsContainer.appendChild(card);
-      });
-    }
-  }
+      const card = document.createElement("article");
+      card.className = "record-card";
+      const title = document.createElement("h3");
+      title.textContent = record.title || record.record_type || "Member record";
 
-  function renderActivity(data) {
-    activityContainer.innerHTML = "";
+      const type = document.createElement("div");
+      type.className = "record-label";
+      type.textContent = String(record.record_type || "member_record")
+        .replaceAll("_", " ");
 
-    const activities = Array.isArray(data)
-      ? data
-      : data.activities || data.records || data.items || [];
-
-    if (!activities.length) {
-      activityContainer.textContent = "No activity has been recorded yet.";
-      activityContainer.className = "empty";
-      return;
-    }
-
-    activities.forEach(item => {
-      const row = document.createElement("div");
-      row.className = "activity-item";
-
-      const title = document.createElement("strong");
-      title.textContent =
-        item.title || item.activity_type || item.action || "Account activity";
-
-      const description = document.createElement("p");
-      description.textContent =
-        item.description || item.details || item.message || "";
-
-      const date = document.createElement("div");
-      date.className = "activity-date";
-      date.textContent = safeDate(
-        item.created_at || item.activity_date || item.date
-      );
-
-      row.append(title, description, date);
-
-      if (item.status) {
-        const status = document.createElement("span");
-        status.className = "status";
-        status.textContent = item.status;
-        row.appendChild(status);
+      const details = document.createElement("div");
+      const value = record.details;
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        Object.entries(value).forEach(([key, item]) => {
+          if (item === null || item === undefined || item === "") return;
+          const line = document.createElement("p");
+          const label = document.createElement("strong");
+          label.textContent = key.replaceAll("_", " ") + ": ";
+          const text = document.createElement("span");
+          text.textContent = typeof item === "object" ? JSON.stringify(item) : String(item);
+          line.append(label, text);
+          details.appendChild(line);
+        });
+      } else if (value !== null && value !== undefined) {
+        details.textContent = String(value);
       }
 
-      activityContainer.appendChild(row);
-    });
+      const footer = document.createElement("div");
+      footer.className = "activity-date";
+      footer.textContent = safeDate(record.created_at);
+      if (record.reference_id) footer.textContent += " · Reference: " + record.reference_id;
+
+      card.append(title, type, details);
+      if (value && typeof value === "object" && value.status) {
+        const status = document.createElement("span");
+        status.className = "status";
+        status.textContent = String(value.status).replaceAll("_", " ");
+        card.appendChild(status);
+      }
+      card.appendChild(footer);
+      recordsContainer.appendChild(card);
+    });;
   }
 
   async function loadRecords() {
