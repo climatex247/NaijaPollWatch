@@ -83,10 +83,18 @@
         title.textContent = record.title || record.record_type || "Member record";
         const details = document.createElement("p");
         const value = record.details;
+        const readable = item => {
+          if (item === null || item === undefined || item === "") return "";
+          if (typeof item === "object") return JSON.stringify(item);
+          return String(item);
+        };
         details.textContent = typeof value === "string"
           ? value
           : value && typeof value === "object"
-            ? Object.entries(value).map(([key, item]) => key + ": " + String(item)).join(" · ")
+            ? Object.entries(value)
+                .filter(([, item]) => item !== null && item !== undefined && item !== "")
+                .map(([key, item]) => key.replaceAll("_", " ") + ": " + readable(item))
+                .join(" · ")
             : "";
         const date = document.createElement("small");
         date.textContent = safeDate(record.created_at);
