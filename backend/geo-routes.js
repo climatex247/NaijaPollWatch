@@ -369,7 +369,7 @@ function registerGeoRoutes(app, options = {}) {
                         `SELECT polling_unit_id, latitude, longitude, verified_by, verified_at
                          FROM public.verified_polling_unit_coordinates
                          WHERE state_id = $1`,
-                        [Number(stateId)]
+                        [String(stateId)]
                     );
                     const verifiedById = new Map(approved.rows.map(row => [String(row.polling_unit_id), row]));
                     for (const unit of units) {
