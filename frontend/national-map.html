@@ -37,7 +37,7 @@ button{background:#0c477e;color:white;border:0;cursor:pointer}button:disabled{op
  <div class="stats"><span>Polling units loaded: <strong id="unitCount">0</strong></span><span>Units with coordinates: <strong id="mappedCount">0</strong></span><span>Incidents plotted: <strong id="incidentCount">0</strong></span></div>
  <div class="legend"><span><i class="dot" style="background:#1769aa"></i>Polling unit</span><span><i class="dot" style="background:#d62828"></i>Critical/high incident</span><span><i class="dot" style="background:#e99b22"></i>Other incident</span><span><i class="dot" style="background:#16845d"></i>Your location</span></div>
 </section>
-<section class="panel"><div id="map" aria-label="Interactive OpenStreetMap of Nigeria"></div><p class="note">Map © OpenStreetMap contributors. Polling-unit locations are drawn only where source coordinates are available. Unverified or missing coordinates are not invented. Incident markers are visible only to authorized administrators.</p></section>
+<section class="panel"><div id="map" aria-label="Interactive OpenStreetMap of Nigeria"></div><p class="note">Map © OpenStreetMap contributors. Polling-unit coordinates come from a public mirror of INEC CVR data and are not independently field-verified. Only plausible published coordinates are plotted; missing coordinates are never invented. Confirm exact polling-unit entrances with INEC or local officials before relying on navigation. Incident markers are visible only to authorized administrators.</p></section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="/auth-client.js"></script>
