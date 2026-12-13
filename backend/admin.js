@@ -254,7 +254,7 @@ function createAdminRouter(pool, authenticate, getUserId) {
          LEFT JOIN public.member_account_controls ac ON ac.user_id = mp.user_id
          ${where}
          ORDER BY mp.created_at DESC
-         LIMIT ${pageValues.length - 1} OFFSET ${pageValues.length}`,
+         LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
         pageValues
       );
       const total = Number(countResult.rows[0]?.total || 0);
