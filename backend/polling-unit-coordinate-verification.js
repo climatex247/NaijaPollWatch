@@ -124,6 +124,29 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
                    latitude,longitude,status,review_notes,reviewed_by,reviewed_at`,
         [req.params.id,decision,notes,String(getUserId(req))]
       );
+      if (decision === 'approved') {
+        const submission = updated.rows[0];
+        const full = await client.query(
+          'SELECT * FROM public.polling_unit_coordinate_submissions WHERE id=$1',
+          [req.params.id]
+        );
+        const item = full.rows[0];
+        await client.query(
+          `INSERT INTO public.verified_polling_unit_coordinates
+            (state_id,polling_unit_id,polling_unit_code,polling_unit_name,state_name,lga_name,ward_name,
+             latitude,longitude,source_submission_id,verified_by,verified_at,updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW())
+           ON CONFLICT (state_id,polling_unit_id) DO UPDATE SET
+             polling_unit_code=EXCLUDED.polling_unit_code,polling_unit_name=EXCLUDED.polling_unit_name,
+             state_name=EXCLUDED.state_name,lga_name=EXCLUDED.lga_name,ward_name=EXCLUDED.ward_name,
+             latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
+             source_submission_id=EXCLUDED.source_submission_id,verified_by=EXCLUDED.verified_by,
+             verified_at=NOW(),updated_at=NOW()`,
+          [item.state_id,item.polling_unit_id,item.polling_unit_code,item.polling_unit_name,
+           item.state_name,item.lga_name,item.ward_name,item.latitude,item.longitude,
+           item.id,String(getUserId(req))]
+        );
+      }
       await client.query(
         `INSERT INTO public.admin_audit_log (admin_id,action,target_type,target_id,details,ip_address)
          VALUES ($1,$2,'polling_unit_coordinate_submission',$3,$4::jsonb,$5)`,
