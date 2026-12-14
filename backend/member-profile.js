@@ -293,9 +293,21 @@ async function registerMemberProfileRoutes(app, getPool) {
                 const createReferralWallet = require('./referral-wallet');
                 const referralWallet = createReferralWallet(db);
 
-                // Referral is required only when a member account is first created.
-                // Existing verified members may update their profile without reusing a referral.
-                if (!isAdministrator && !existing.rowCount) {
+                // A non-admin account needs an invitation before its first profile
+                // is saved. Also allow a safe retry if profile creation succeeded but
+                // referral attribution previously failed: an existing profile with no
+                // referral row can still complete its original pending attribution.
+                const priorReferral = !isAdministrator
+                    ? await db.query(
+                        'SELECT referrer_id, referral_code FROM referrals WHERE referred_user_id = $1 LIMIT 1',
+                        [req.memberUserId]
+                    )
+                    : { rowCount: 0, rows: [] };
+
+                const needsReferralAttribution =
+                    !isAdministrator && !priorReferral.rowCount;
+
+                if (needsReferralAttribution) {
                     if (!cleanReferralCode) {
                         return res.status(400).json({
                             success: false,
@@ -380,8 +392,10 @@ async function registerMemberProfileRoutes(app, getPool) {
                         puc
                     ]
                 );
-                // Referral attribution is required; failures are not ignored.
-                if (!isAdministrator && !existing.rowCount) {
+                // Complete attribution after profile save. If this step fails, a
+                // retry can safely finish it because we check the referrals table
+                // independently of whether the profile already exists.
+                if (needsReferralAttribution) {
                     await referralWallet.registerReferral(
                         req.memberUserId,
                         cleanReferralCode
