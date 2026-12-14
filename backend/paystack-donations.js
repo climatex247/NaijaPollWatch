@@ -26,6 +26,13 @@ function registerPaystackDonationRoutes(app, { pool }) {
 
         const reference = 'NPW-DON-' + crypto.randomBytes(16).toString('hex');
         try {
+            await pool.query(
+                `INSERT INTO public.donation_payments
+                    (reference, donor_name, donor_email, amount_kobo, currency, status, gateway)
+                 VALUES ($1,$2,$3,$4,'NGN','pending','paystack')`,
+                [reference, name || null, email, amountNaira * 100]
+            );
+
             const response = await fetch(PAYSTACK_API + '/transaction/initialize', {
                 method:'POST',
                 headers:{ Authorization:'Bearer ' + secret, 'Content-Type':'application/json' },
@@ -44,19 +51,24 @@ function registerPaystackDonationRoutes(app, { pool }) {
             });
             const payload = await response.json();
             if (!response.ok || payload.status !== true || !payload.data?.authorization_url) {
+                await pool.query(
+                    `UPDATE public.donation_payments SET status='failed', updated_at=NOW()
+                     WHERE reference=$1 AND status='pending'`,
+                    [reference]
+                );
                 console.error('Paystack initialization rejected:', payload.message || response.status);
                 return res.status(502).json({ success:false, message:'Paystack could not start checkout. Please try again.' });
             }
 
-            await pool.query(
-                `INSERT INTO public.donation_payments
-                    (reference, donor_name, donor_email, amount_kobo, currency, status, gateway)
-                 VALUES ($1,$2,$3,$4,'NGN','pending','paystack')`,
-                [reference, name || null, email, amountNaira * 100]
-            );
+
 
             return res.json({ success:true, authorization_url:payload.data.authorization_url, reference });
         } catch (error) {
+            await pool.query(
+                `UPDATE public.donation_payments SET status='failed', updated_at=NOW()
+                 WHERE reference=$1 AND status='pending'`,
+                [reference]
+            ).catch(() => {});
             console.error('Donation initialization failed:', error.message);
             return res.status(500).json({ success:false, message:'Unable to start donation checkout. Please try again.' });
         }
