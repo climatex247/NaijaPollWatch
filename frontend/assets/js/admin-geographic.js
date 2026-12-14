@@ -563,6 +563,89 @@
     requestAnimationFrame(() => state.map.invalidateSize({ pan: false }));
   }
 
+  async function loadCoordinateReviews() {
+    const noticeBox = $("coordinateReviewNotice");
+    const rows = $("coordinateReviewRows");
+    if (!noticeBox || !rows) return;
+    noticeBox.textContent = "Loading coordinate submissions…";
+    rows.replaceChildren();
+    try {
+      const status = $("coordinateReviewStatus").value || "pending";
+      const data = await window.NPW_API.get("/api/admin/geographic/coordinate-submissions?status=" + encodeURIComponent(status));
+      const submissions = data.submissions || [];
+      if (!submissions.length) {
+        const tr = document.createElement("tr"), td = document.createElement("td");
+        td.colSpan = 6; td.textContent = "No " + status + " coordinate submissions.";
+        tr.appendChild(td); rows.appendChild(tr);
+      }
+      submissions.forEach(item => {
+        const tr = document.createElement("tr");
+        const area = [item.state_name,item.lga_name,item.ward_name].filter(Boolean).join(" / ");
+        const evidence = document.createElement("div");
+        evidence.textContent = item.source_description || "No description";
+        if (item.evidence_url) {
+          const link = document.createElement("a");
+          link.href = item.evidence_url; link.target = "_blank"; link.rel = "noopener";
+          link.textContent = "Open evidence link"; evidence.appendChild(link);
+        }
+        const values = [
+          item.polling_unit_name + " (" + item.polling_unit_code + ")",
+          area,
+          Number(item.latitude).toFixed(6) + ", " + Number(item.longitude).toFixed(6),
+          evidence,
+          item.created_at ? new Date(item.created_at).toLocaleString() : "—"
+        ];
+        values.forEach(value => {
+          const td = document.createElement("td");
+          if (value instanceof Node) td.appendChild(value);
+          else td.textContent = String(value == null ? "—" : value);
+          tr.appendChild(td);
+        });
+        const actionCell = document.createElement("td");
+        if (status === "pending") {
+          const approve = document.createElement("button");
+          approve.type = "button"; approve.textContent = "Approve";
+          const reject = document.createElement("button");
+          reject.type = "button"; reject.textContent = "Reject";
+          reject.style.marginLeft = "6px";
+          approve.addEventListener("click", () => reviewCoordinate(item.id, "approved"));
+          reject.addEventListener("click", () => reviewCoordinate(item.id, "rejected"));
+          actionCell.append(approve,reject);
+        } else {
+          actionCell.textContent = item.status + (item.review_notes ? ": " + item.review_notes : "");
+        }
+        tr.appendChild(actionCell);
+        rows.appendChild(tr);
+      });
+      noticeBox.textContent = submissions.length.toLocaleString() + " " + status + " submissions loaded. Approving makes coordinates eligible for route navigation.";
+    } catch (error) {
+      noticeBox.textContent = error.message || "Could not load coordinate review queue.";
+    }
+  }
+
+  async function reviewCoordinate(id, decision) {
+    let notes = window.prompt(decision === "approved"
+      ? "Record the evidence check and why this location is acceptable:"
+      : "Why is this coordinate evidence being rejected?");
+    if (notes == null) return;
+    notes = notes.trim();
+    if (notes.length < 5) {
+      $("coordinateReviewNotice").textContent = "Enter a review note of at least five characters.";
+      return;
+    }
+    try {
+      await window.NPW_API.patch("/api/admin/geographic/coordinate-submissions/" + encodeURIComponent(id), {
+        status: decision, notes
+      });
+      $("coordinateReviewNotice").textContent = "Coordinate submission " + decision + ".";
+      await loadCoordinateReviews();
+      if ($("puState").value) await loadPollingUnits();
+    } catch (error) {
+      $("coordinateReviewNotice").textContent = error.message || "Could not save review decision.";
+    }
+  }
+
+
   $("applyFilters").addEventListener("click", applyFilters);
 
   $("clearFilters").addEventListener("click", () => {
@@ -694,7 +777,10 @@
     $("registerNotice").textContent="Polling unit selected. Reference codes are from the geographic lookup dataset.";
   });
 
+  $("refreshCoordinateReviews")?.addEventListener("click", loadCoordinateReviews);
+  $("coordinateReviewStatus")?.addEventListener("change", loadCoordinateReviews);
   initializeMap();
+  loadCoordinateReviews();
   loadINECStates();
   loadReports();
 })();
