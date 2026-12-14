@@ -156,7 +156,7 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
         `UPDATE public.polling_unit_coordinate_submissions
          SET status=$2,review_notes=$3,reviewed_by=$4,reviewed_at=NOW(),updated_at=NOW()
          WHERE id=$1
-         RETURNING id,polling_unit_id,polling_unit_code,polling_unit_name,state_name,lga_name,ward_name,
+         RETURNING id,polling_unit_id,polling_unit_code,polling_unit_name,state_id,state_name,lga_name,ward_name,
                    latitude,longitude,status,review_notes,reviewed_by,reviewed_at`,
         [req.params.id,decision,notes,String(getUserId(req))]
       );
