@@ -371,9 +371,9 @@ function registerGeoRoutes(app, options = {}) {
                          WHERE state_id = $1`,
                         [String(stateId)]
                     );
-                    const verifiedById = new Map(approved.rows.map(row => [String(row.polling_unit_id), row]));
+                    const verifiedByCode = new Map(approved.rows.map(row => [String(row.polling_unit_code), row]));
                     for (const unit of units) {
-                        const verified = verifiedById.get(String(unit.id));
+                        const verified = verifiedByCode.get(String(unit.code));
                         if (!verified) continue;
                         const lat = Number(verified.latitude);
                         const lng = Number(verified.longitude);
