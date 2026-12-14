@@ -1,10 +1,37 @@
 'use strict';
 
 const express = require('express');
+const geo = require('nigeria-inec-geo');
 
-function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, getUserId }) {
+function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, getUserId, invalidatePollingUnitCache }) {
   if (!pool || !authenticate || !requireAdmin || !getUserId) {
     throw new Error('Polling-unit coordinate router requires pool, authentication, admin authorization and user ID.');
+  }
+
+  const normalize = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]/g, '');
+  const stateFiles = {
+    '1':'abia','2':'adamawa','3':'akwa-ibom','4':'anambra','5':'bauchi','6':'bayelsa',
+    '7':'benue','8':'borno','9':'cross-river','10':'delta','11':'ebonyi','12':'edo',
+    '13':'ekiti','14':'enugu','15':'fct','16':'gombe','17':'imo','18':'jigawa',
+    '19':'kaduna','20':'kano','21':'katsina','22':'kebbi','23':'kogi','24':'kwara',
+    '25':'lagos','26':'nasarawa','27':'niger','28':'ogun','29':'ondo','30':'osun',
+    '31':'oyo','32':'plateau','33':'rivers','34':'sokoto','35':'taraba','36':'yobe','37':'zamfara'
+  };
+  function validateCanonicalLocation(body) {
+    const slug = stateFiles[String(body.stateId).replace(/^0+(?=[0-9])/, '')];
+    if (!slug) return null;
+    const state = geo.states().find(item => normalize(item.name) === normalize(slug)
+      || (slug === 'fct' && /federalcapitalterritory|abuja/.test(normalize(item.name))));
+    if (!state || normalize(state.name) !== normalize(body.stateName)) return null;
+    const lga = geo.lgas({ state: state.name }).find(item => normalize(item.name) === normalize(body.lgaName));
+    if (!lga) return null;
+    const ward = geo.wards({ state: state.name, lga: lga.name })
+      .find(item => normalize(item.name) === normalize(body.wardName));
+    if (!ward) return null;
+    const unit = geo.pollingUnits({ state: state.name, lga: lga.name, ward: ward.name })
+      .find(item => String(item.code) === String(body.pollingUnitCode));
+    if (!unit || normalize(unit.name) !== normalize(body.pollingUnitName)) return null;
+    return { state, lga, ward, unit };
   }
 
   const router = express.Router();
@@ -28,6 +55,14 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
     const evidenceUrl = typeof b.evidenceUrl === 'string' ? b.evidenceUrl.trim().slice(0, 1000) : null;
     if (evidenceUrl && !/^https:\/\//i.test(evidenceUrl)) {
       return res.status(400).json({ success: false, message: 'Evidence link must use HTTPS.' });
+    }
+    const canonical = validateCanonicalLocation(b);
+    if (!canonical) {
+      return res.status(400).json({ success: false, message: 'The selected state, LGA, ward and polling unit do not match the server electoral register. Please select the polling unit again.' });
+    }
+    const accuracy = b.accuracyMeters == null ? null : Number(b.accuracyMeters);
+    if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100000)) {
+      return res.status(400).json({ success: false, message: 'GPS accuracy must be a valid value in metres.' });
     }
     const sourceDescription = b.sourceDescription.trim().slice(0, 2000);
     if (sourceDescription.length < 10) {
