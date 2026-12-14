@@ -366,7 +366,7 @@ function registerGeoRoutes(app, options = {}) {
             if (pool) {
                 try {
                     const approved = await pool.query(
-                        `SELECT polling_unit_id, latitude, longitude, verified_by, verified_at
+                        `SELECT polling_unit_id, polling_unit_code, latitude, longitude, verified_by, verified_at
                          FROM public.verified_polling_unit_coordinates
                          WHERE state_id = $1`,
                         [String(stateId)]
