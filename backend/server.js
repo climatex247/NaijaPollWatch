@@ -268,6 +268,7 @@ async function startServer() {
     const registerPaystackDonationRoutes = require('./paystack-donations');
     registerPaystackDonationRoutes(app, { pool });
 
+    const registerReferralRoutes = require('./referral-routes');
     registerReferralRoutes(app, {
         pool,
         authenticate,
