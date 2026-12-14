@@ -426,22 +426,24 @@ async function registerMemberProfileRoutes(app, getPool) {
             try {
                 const result = await getPool().query(
                     `SELECT
-                        membership_id,
-                        full_name,
-                        phone,
-                        membership_category,
-                        state,
-                        lga,
-                        ward,
-                        polling_unit,
-                        state_code,
-                        lga_code,
-                        ward_code,
-                        polling_unit_code,
-                        created_at,
-                        updated_at
-                     FROM public.member_profiles
-                     WHERE user_id = $1`,
+                        p.membership_id,
+                        p.full_name,
+                        p.phone,
+                        p.membership_category,
+                        p.state,
+                        p.lga,
+                        p.ward,
+                        p.polling_unit,
+                        p.state_code,
+                        p.lga_code,
+                        p.ward_code,
+                        p.polling_unit_code,
+                        p.created_at,
+                        p.updated_at,
+                        u.email
+                     FROM public.member_profiles p
+                     LEFT JOIN neon_auth."user" u ON u.id::text = p.user_id
+                     WHERE p.user_id = $1`,
                     [req.memberUserId]
                 );
 
