@@ -1,5 +1,5 @@
--- Store field-submitted polling-unit coordinates separately from the public register.
--- Approval is an auditable admin decision; submitted points never become trusted automatically.
+-- Coordinate submissions. This migration owns the submissions table definition.
+-- Coordinates remain untrusted until an administrator approves them.
 CREATE TABLE IF NOT EXISTS public.polling_unit_coordinate_submissions (
   id BIGSERIAL PRIMARY KEY,
   polling_unit_id TEXT NOT NULL,
@@ -11,8 +11,9 @@ CREATE TABLE IF NOT EXISTS public.polling_unit_coordinate_submissions (
   ward_name TEXT NOT NULL,
   latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN 4 AND 14),
   longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN 2 AND 15),
+  accuracy_m DOUBLE PRECISION CHECK (accuracy_m IS NULL OR (accuracy_m >= 0 AND accuracy_m <= 100000)),
   evidence_url TEXT,
-  source_description TEXT NOT NULL,
+  source_description TEXT NOT NULL CHECK (char_length(source_description) BETWEEN 10 AND 2000),
   status VARCHAR(20) NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','approved','rejected')),
   submitted_by TEXT NOT NULL,
@@ -28,3 +29,6 @@ CREATE INDEX IF NOT EXISTS idx_pu_coordinate_submissions_unit
   ON public.polling_unit_coordinate_submissions(state_id, polling_unit_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pu_coordinate_submissions_submitter
   ON public.polling_unit_coordinate_submissions(submitted_by, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pu_coordinate_submissions_one_pending
+  ON public.polling_unit_coordinate_submissions(state_id, polling_unit_id)
+  WHERE status = 'pending';
