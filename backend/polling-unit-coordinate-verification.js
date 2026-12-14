@@ -8,7 +8,7 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
     throw new Error('Polling-unit coordinate router requires pool, authentication, admin authorization and user ID.');
   }
 
-  const normalize = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]/g, '');
+  const normalize = value => String(value || '').toLowerCase().trim().replace(/\s+state$/i, '').replace(/[^a-z0-9]/g, '');
   const stateFiles = {
     '1':'abia','2':'adamawa','3':'akwa-ibom','4':'anambra','5':'bauchi','6':'bayelsa',
     '7':'benue','8':'borno','9':'cross-river','10':'delta','11':'ebonyi','12':'edo',
@@ -190,6 +190,9 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
          JSON.stringify({previous_status:'pending',status:decision,notes}),req.ip || null]
       );
       await client.query('COMMIT');
+      if (decision === 'approved' && typeof invalidatePollingUnitCache === 'function') {
+        invalidatePollingUnitCache(updated.rows[0].state_id);
+      }
       return res.json({ success: true, message: 'Coordinate submission ' + decision + '.', submission: updated.rows[0] });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
