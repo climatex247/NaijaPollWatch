@@ -494,6 +494,7 @@ function registerGeoRoutes(app, options = {}) {
     });
 
     console.log('INEC GEOGRAPHY ROUTES: READY');
+    return { invalidatePollingUnitCache: stateId => pollingUnitCache.delete(String(stateId)) };
 }
 
 module.exports = { registerGeoRoutes };
