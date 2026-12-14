@@ -76,7 +76,7 @@ function createPollingUnitCoordinateRouter({ pool, authenticate, requireAdmin, g
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          RETURNING id,polling_unit_id,polling_unit_code,polling_unit_name,state_id,state_name,
                    lga_name,ward_name,latitude,longitude,accuracy_m,evidence_url,source_description,status,created_at`,
-        [b.pollingUnitId.trim().slice(0,120),String(canonical.unit.code).slice(0,120),
+        [String(canonical.unit.id || canonical.unit.code).slice(0,120),String(canonical.unit.code).slice(0,120),
          String(canonical.unit.name).slice(0,300),String(b.stateId).slice(0,20),
          canonical.state.name,canonical.lga.name,canonical.ward.name,
          latitude,longitude,accuracy,evidenceUrl || null,sourceDescription,String(getUserId(req))]
