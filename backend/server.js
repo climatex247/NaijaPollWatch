@@ -47,7 +47,14 @@ app.use(cors({
     origin: process.env.CORS_ORIGIN || false
 }));
 
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({
+    limit: '2mb',
+    verify: (req, res, buffer) => {
+        if (req.originalUrl.split('?')[0] === '/api/donations/webhook') {
+            req.rawBody = Buffer.from(buffer);
+        }
+    }
+}));
 app.use(express.urlencoded({ extended: true }));
 
 app.use('/api', rateLimit({
@@ -257,6 +264,9 @@ async function startServer() {
     const createNotificationsRouter = require('./notifications');
     app.use('/api/notifications', createNotificationsRouter(pool, authenticate, getUserId));
 
+
+    const registerPaystackDonationRoutes = require('./paystack-donations');
+    registerPaystackDonationRoutes(app, { pool });
 
     const registerReferralRoutes = require('./referral-routes');
     registerReferralRoutes(app, {
