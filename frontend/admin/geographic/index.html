@@ -145,6 +145,17 @@ button{padding:10px 14px;border:0;border-radius:7px;background:#075985;color:whi
 </section>
 
 <section class="panel">
+<h2>Polling-unit Coordinate Verification Queue</h2>
+<p>Review member-submitted coordinate evidence. Only approved coordinates become eligible for street navigation.</p>
+<div class="map-tools">
+<select id="coordinateReviewStatus"><option value="pending">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
+<button type="button" id="refreshCoordinateReviews">Refresh Queue</button>
+</div>
+<div id="coordinateReviewNotice" class="notice" aria-live="polite">Loading coordinate review queue…</div>
+<div class="table-wrap"><table><thead><tr><th>Polling Unit</th><th>Electoral Area</th><th>Coordinates</th><th>Evidence</th><th>Submitted</th><th>Review</th></tr></thead><tbody id="coordinateReviewRows"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
+</section>
+
+<section class="panel">
 <h2>Report Locations</h2>
 <div class="table-wrap">
 <table>
