@@ -234,7 +234,7 @@ async function startServer() {
     const { runMigrations } = require('./migration-runner');
     await runMigrations(pool);
 
-    registerGeoRoutes(app);
+    const geoRouteControls = registerGeoRoutes(app, { pool });
 
     const authContext = await registerMemberProfileRoutes(app, () => pool);
     const { authenticate, getUserId } = authContext;
@@ -346,6 +346,15 @@ const registerElectionObservationRoutes = require('./election-observations');
 
     const registerEducationRoutes = require('./education-centre');
     registerEducationRoutes(app, { pool, authenticate, getUserId });
+    // Member coordinate evidence submissions and administrator review.
+    const createPollingUnitCoordinateRouter = require('./polling-unit-coordinate-verification');
+    const coordinateRouters = createPollingUnitCoordinateRouter({
+        pool, authenticate, requireAdmin, getUserId,
+        invalidatePollingUnitCache: geoRouteControls.invalidatePollingUnitCache
+    });
+    app.use('/api/geo/polling-unit-coordinates', coordinateRouters.memberRouter);
+    app.use('/api/admin', coordinateRouters.adminRouter);
+
 
     app.use('/api/admin', createAdminRouter(pool, authenticate, getUserId));
 
