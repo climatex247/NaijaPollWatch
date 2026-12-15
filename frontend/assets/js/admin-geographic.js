@@ -200,6 +200,14 @@
           throw new Error(data.message || "Could not load the complete LGA directory.");
         }
         lgas = data.lgas.map(item => item.name).filter(Boolean);
+        state.lgaCodeToName = {};
+        state.lgaNameToCode = {};
+        data.lgas.forEach(item => {
+          if (item.code != null && item.name) {
+            state.lgaCodeToName[String(item.code)] = item.name;
+            state.lgaNameToCode[normalizeArea(item.name)] = String(item.code);
+          }
+        });
       } catch (error) {
         lgas = reports
           .filter(report => report.state === selectedStateName)
@@ -214,24 +222,7 @@
     lgas = [...new Set(lgas)].sort();
     if (requestId !== lgaDirectoryRequest) return;
 
-    state.lgaCodeToName = {};
-    state.lgaNameToCode = {};
-    if (selectedState) {
-      try {
-        const response = await apiFetch("/api/geo/lgas?stateCode=" + encodeURIComponent(selectedState.code));
-        const data = await response.json();
-        if (response.ok && data.success && Array.isArray(data.lgas)) {
-          data.lgas.forEach(item => {
-            if (item.code != null && item.name) {
-              state.lgaCodeToName[String(item.code)] = item.name;
-              state.lgaNameToCode[normalizeArea(item.name)] = String(item.code);
-            }
-          });
-        }
-      } catch (_) {
-        // Report filtering remains usable when the optional code/name lookup is unavailable.
-      }
-    }
+    if (requestId !== lgaDirectoryRequest) return;
 
     select.replaceChildren();
     const all = document.createElement("option");
