@@ -262,6 +262,10 @@
     if (!stateName || !state.map) return;
 
     const escapeSql = value => String(value).replace(/'/g, "''");
+    const boundaryStateName = normalizeArea(stateName) === "fct" ||
+      normalizeArea(stateName) === "federalcapitalterritory"
+        ? "Federal Capital Territory"
+        : stateName;
     const baseUrl = "https://services3.arcgis.com/7J7WB6yJX0pYke9q/ArcGIS/rest/services/Annual_Flood_Forecast_2026_WFL1/FeatureServer/";
     const queryLayer = async (layerId, where) => {
       const params = new URLSearchParams({
@@ -281,7 +285,7 @@
     };
 
     try {
-      const stateWhere = "ADM1_EN = '" + escapeSql(stateName) + "'";
+      const stateWhere = "UPPER(ADM1_EN) = UPPER('" + escapeSql(boundaryStateName) + "')";
       const stateData = await queryLayer(1, stateWhere);
       if (requestId !== state.boundaryRequest) return;
       if (!Array.isArray(stateData.features) || !stateData.features.length) {
@@ -299,8 +303,8 @@
       }
 
       if (lgaName) {
-        const lgaWhere = "ADM1_EN = '" + escapeSql(stateName) +
-          "' AND ADM2_EN = '" + escapeSql(lgaName) + "'";
+        const lgaWhere = "UPPER(ADM1_EN) = UPPER('" + escapeSql(boundaryStateName) +
+          "') AND UPPER(ADM2_EN) = UPPER('" + escapeSql(lgaName) + "')";
         const lgaData = await queryLayer(5, lgaWhere);
         if (requestId !== state.boundaryRequest) return;
         if (Array.isArray(lgaData.features) && lgaData.features.length) {
