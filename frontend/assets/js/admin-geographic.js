@@ -191,7 +191,9 @@
     const requestId = ++lgaDirectoryRequest;
     let lgas = [];
 
-    const selectedState = state.states.find(item => item.name === selectedStateName);
+    const selectedState = state.states.find(item =>
+      normalizeArea(item.name) === normalizeArea(selectedStateName)
+    );
     if (selectedState) {
       try {
         const response = await apiFetch("/api/geo/lgas?stateCode=" + encodeURIComponent(selectedState.code));
