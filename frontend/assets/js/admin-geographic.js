@@ -293,6 +293,10 @@
       }).addTo(state.map);
       state.boundaryLayers.push(stateLayer);
       let focusLayer = stateLayer;
+      const stateBounds = stateLayer.getBounds();
+      if (stateBounds.isValid()) {
+        state.map.fitBounds(stateBounds, { padding: [28, 28], maxZoom: 8 });
+      }
 
       if (lgaName) {
         const lgaWhere = "ADM1_EN = '" + escapeSql(stateName) +
