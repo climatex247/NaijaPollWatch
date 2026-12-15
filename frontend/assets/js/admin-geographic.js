@@ -344,6 +344,7 @@
     if (state.situationLayerVisible) {
       state.situationMarkers.forEach(entry => entry.marker.remove());
       state.situationMarkers = [];
+      state.situationPoints = [];
       state.situationLayerVisible = false;
       button.textContent = "Show Incident & Observer GPS";
       return;
@@ -699,6 +700,26 @@
       "dateFrom", "dateTo"].forEach(id => {
       $(id).value = "";
     });
+
+    if (state.situationLayerVisible) {
+      state.situationMarkers.forEach(entry => entry.marker.remove());
+      state.situationMarkers = [];
+      state.situationPoints.forEach(point => {
+        const lat = Number(point.latitude), lng = Number(point.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+        const color = point.record_type === "incident" ? "#dc2626" : point.record_type === "observer_attendance" ? "#0284c7" : "#7c3aed";
+        const marker = L.circleMarker([lat,lng], { radius: point.severity === "critical" ? 10 : 7, color, fillColor: color, fillOpacity: 0.82, weight: 2 });
+        const popup = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = point.title || point.reference || "Election field record";
+        const detail = document.createElement("p");
+        detail.textContent = [point.record_type, point.reference, point.state_code, point.lga_code, point.ward_code, point.polling_unit_code].filter(Boolean).join(" · ");
+        popup.append(title, detail);
+        marker.bindPopup(popup);
+        state.situationMarkers.push({ marker, point });
+      });
+      renderSituationMarkers();
+    }
 
     populateLGAs(state.reports);
     applyFilters();
