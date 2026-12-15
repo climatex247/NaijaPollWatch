@@ -31,6 +31,8 @@
     roadRouteLayer: null,
     situationMarkers: [],
     situationPoints: [],
+    lgaCodeToName: {},
+    lgaNameToCode: {},
     situationLayerVisible: false,
     pollingUnitRequest: 0
   };
@@ -212,6 +214,25 @@
     lgas = [...new Set(lgas)].sort();
     if (requestId !== lgaDirectoryRequest) return;
 
+    state.lgaCodeToName = {};
+    state.lgaNameToCode = {};
+    if (selectedState) {
+      try {
+        const response = await apiFetch("/api/geo/lgas?stateCode=" + encodeURIComponent(selectedState.code));
+        const data = await response.json();
+        if (response.ok && data.success && Array.isArray(data.lgas)) {
+          data.lgas.forEach(item => {
+            if (item.code != null && item.name) {
+              state.lgaCodeToName[String(item.code)] = item.name;
+              state.lgaNameToCode[normalizeArea(item.name)] = String(item.code);
+            }
+          });
+        }
+      } catch (_) {
+        // Report filtering remains usable when the optional code/name lookup is unavailable.
+      }
+    }
+
     select.replaceChildren();
     const all = document.createElement("option");
     all.value = "";
@@ -230,6 +251,25 @@
     return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
+  function situationPointMatchesArea(point) {
+    const selectedStateName = $("stateFilter").value;
+    const selectedLGAName = $("lgaFilter").value;
+    const selectedState = state.states.find(item =>
+      normalizeArea(item.name) === normalizeArea(selectedStateName)
+    );
+    const pointStateCode = point.state_code == null ? "" : String(point.state_code);
+    const stateMatches = !selectedStateName ||
+      (selectedState && pointStateCode && String(selectedState.code) === pointStateCode) ||
+      normalizeArea(point.state || point.state_name) === normalizeArea(selectedStateName);
+    if (!stateMatches) return false;
+
+    if (!selectedLGAName) return true;
+    const pointLgaCode = point.lga_code == null ? "" : String(point.lga_code);
+    const selectedLgaCode = state.lgaNameToCode[normalizeArea(selectedLGAName)];
+    return (selectedLgaCode && pointLgaCode && selectedLgaCode === pointLgaCode) ||
+      normalizeArea(point.lga || point.local_government || point.lga_name) === normalizeArea(selectedLGAName);
+  }
+
   function focusFilteredArea(reports) {
     if (!state.map) return;
     const selectedState = $("stateFilter").value;
@@ -244,10 +284,7 @@
           lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat, lng]);
     });
     if (state.situationLayerVisible) {
-      state.situationPoints.filter(point =>
-        normalizeArea(point.state || point.state_name || point.state_code) === normalizeArea(selectedState) &&
-        (!selectedLGA || normalizeArea(point.lga || point.local_government || point.lga_name || point.lga_code) === normalizeArea(selectedLGA))
-      ).forEach(point => {
+      state.situationPoints.filter(situationPointMatchesArea).forEach(point => {
         const lat = Number(point.latitude), lng = Number(point.longitude);
         if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat,lng]);
       });
@@ -330,11 +367,7 @@
     const selectedState = $("stateFilter").value;
     const selectedLGA = $("lgaFilter").value;
     state.situationMarkers.forEach(({ marker, point }) => {
-      const stateMatch = !selectedState ||
-        normalizeArea(point.state || point.state_name || point.state_code) === normalizeArea(selectedState);
-      const lgaMatch = !selectedLGA ||
-        normalizeArea(point.lga || point.local_government || point.lga_name || point.lga_code) === normalizeArea(selectedLGA);
-      if (stateMatch && lgaMatch) marker.addTo(state.map);
+      if (situationPointMatchesArea(point)) marker.addTo(state.map);
       else marker.remove();
     });
   }
