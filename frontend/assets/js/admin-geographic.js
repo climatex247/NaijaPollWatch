@@ -30,7 +30,9 @@
     unitMarkers: [],
     roadRouteLayer: null,
     situationMarkers: [],
+    situationPoints: [],
     situationLayerVisible: false,
+    boundaryLayer: null,
     pollingUnitRequest: 0
   };
 
@@ -225,6 +227,46 @@
     select.value = lgas.includes(current) ? current : "";
   }
 
+  function normalizeArea(value) {
+    return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  function focusFilteredArea(reports) {
+    if (!state.map) return;
+    const selectedState = $("stateFilter").value;
+    const selectedLGA = $("lgaFilter").value;
+    if (!selectedState) return;
+
+    const bounds = [];
+    reports.forEach(report => {
+      const lat = Number(report.latitude ?? report.gps_latitude);
+      const lng = Number(report.longitude ?? report.gps_longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng) &&
+          lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat, lng]);
+    });
+    if (state.situationLayerVisible) {
+      state.situationPoints.filter(point =>
+        normalizeArea(point.state || point.state_name || point.state_code) === normalizeArea(selectedState) &&
+        (!selectedLGA || normalizeArea(point.lga || point.local_government || point.lga_name || point.lga_code) === normalizeArea(selectedLGA))
+      ).forEach(point => {
+        const lat = Number(point.latitude), lng = Number(point.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat,lng]);
+      });
+    }
+    if (bounds.length) {
+      state.map.fitBounds(L.latLngBounds(bounds), { padding: [35, 35], maxZoom: selectedLGA ? 13 : 9 });
+      return;
+    }
+    const stateRecord = state.states.find(item => normalizeArea(item.name) === normalizeArea(selectedState));
+    if (stateRecord && stateRecord.center && Array.isArray(stateRecord.center)) {
+      state.map.setView(stateRecord.center, selectedLGA ? 11 : 8);
+      return;
+    }
+    notice("No GPS-backed reports are available in " + selectedState +
+      (selectedLGA ? " / " + selectedLGA : "") +
+      ". The report list is filtered, but the map cannot safely zoom to an unlocated area yet.");
+  }
+
   function applyFilters() {
     const selectedState = $("stateFilter").value;
     const selectedLGA = $("lgaFilter").value;
@@ -238,9 +280,8 @@
       const reportDate = report.created_at
         ? new Date(report.created_at).toISOString().slice(0, 10)
         : "";
-
-      return (!selectedState || report.state === selectedState)
-        && (!selectedLGA || lga === selectedLGA)
+      return (!selectedState || normalizeArea(report.state) === normalizeArea(selectedState))
+        && (!selectedLGA || normalizeArea(lga) === normalizeArea(selectedLGA))
         && (!selectedCategory || report.category === selectedCategory)
         && (!selectedStatus || report.status === selectedStatus)
         && (!from || (reportDate && reportDate >= from))
@@ -249,22 +290,18 @@
 
     state.markers.forEach(marker => marker.remove());
     state.markers = [];
-
     filtered.forEach(addMarker);
     renderTable(filtered);
 
-    const uniqueLocations = new Set(
-      filtered.map(report => [
-        report.state,
-        report.local_government || report.lga,
-        report.ward
-      ].filter(Boolean).join("|")).filter(Boolean)
-    );
+    const uniqueLocations = new Set(filtered.map(report => [
+      report.state, report.local_government || report.lga, report.ward
+    ].filter(Boolean).join("|")).filter(Boolean));
 
     number("totalReports", filtered.length);
     number("pendingReports", filtered.filter(r => r.status === "pending").length);
     number("verifiedReports", filtered.filter(r => r.status === "verified").length);
     number("locationsCount", uniqueLocations.size);
+    focusFilteredArea(filtered);
   }
 
   async function loadReports() {
@@ -307,7 +344,8 @@
     button.textContent = "Loading GPS records…";
     try {
       const data = await window.NPW_API.get("/api/admin/election-situation/map-points?limit=2000");
-      const points = data.points || [];
+      const points = Array.isArray(data.points) ? data.points : [];
+      state.situationPoints = points;
       points.forEach(point => {
         const lat = Number(point.latitude), lng = Number(point.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
@@ -656,12 +694,16 @@
 
     populateLGAs(state.reports);
     applyFilters();
+    state.map?.setView([9.082, 8.6753], 6);
   });
 
   $("stateFilter").addEventListener("change", async () => {
+    $("lgaFilter").value = "";
     await populateLGAs(state.reports);
     applyFilters();
   });
+
+  $("lgaFilter").addEventListener("change", applyFilters);
 
   $("refreshMap").addEventListener("click", async () => {
     await Promise.all([loadReports(), loadINECStates()]);
