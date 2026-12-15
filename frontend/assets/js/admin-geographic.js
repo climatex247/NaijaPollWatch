@@ -536,13 +536,58 @@
 
     state.map = L.map("map", { preferCanvas: true }).setView([9.082, 8.6753], 6);
 
-    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18,
-      attribution: "&copy; OpenStreetMap contributors",
-      crossOrigin: true
-    });
-    tiles.on("tileerror", () => notice("The map was opened, but some map tiles could not load. Check your internet connection or try again.", true));
-    tiles.addTo(state.map);
+    // Use the standard OSM layer first, then switch to a second independent
+    // raster provider if repeated tile requests fail. This is a map-background
+    // fallback only; it does not change or fabricate polling-unit coordinates.
+    const tileProviders = [
+      {
+        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        options: {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap contributors",
+          subdomains: "abc",
+          crossOrigin: true
+        },
+        label: "OpenStreetMap"
+      },
+      {
+        url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+        options: {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+          subdomains: "abcd",
+          crossOrigin: true
+        },
+        label: "CARTO"
+      }
+    ];
+    let tileProviderIndex = 0;
+    let tileErrors = 0;
+    let tileLayer = null;
+    const attachTileProvider = index => {
+      if (tileLayer) state.map.removeLayer(tileLayer);
+      const provider = tileProviders[index];
+      tileLayer = L.tileLayer(provider.url, provider.options);
+      tileLayer.on("tileerror", () => {
+        tileErrors++;
+        if (tileErrors >= 4 && tileProviderIndex === index && index < tileProviders.length - 1) {
+          tileProviderIndex++;
+          tileErrors = 0;
+          attachTileProvider(tileProviderIndex);
+          notice("The first map-tile service did not respond. Switched to the backup " + tileProviders[tileProviderIndex].label + " map.", true);
+        } else if (tileErrors >= 4 && index === tileProviders.length - 1) {
+          notice("Map tiles are unavailable from both map providers. Check the device connection or network restrictions; polling-unit records are not affected.", true);
+        }
+      });
+      tileLayer.on("tileload", () => {
+        tileErrors = 0;
+        if (index === tileProviderIndex && $("geoNotice")?.textContent.includes("map-tile")) {
+          notice("Map background loaded using " + provider.label + ".");
+        }
+      });
+      tileLayer.addTo(state.map);
+    };
+    attachTileProvider(tileProviderIndex);
 
     // Leaflet needs a size refresh when this page is revealed inside the admin tab iframe.
     const mapElement = $("map");
@@ -560,7 +605,13 @@
       }
     });
     window.addEventListener("resize", () => state.map.invalidateSize({ pan: false }));
-    requestAnimationFrame(() => state.map.invalidateSize({ pan: false }));
+    requestAnimationFrame(() => {
+      state.map.invalidateSize({ pan: false });
+      // The admin page may be opened from a hidden menu/iframe. Recalculate
+      // dimensions after the browser has completed its first layout pass.
+      window.setTimeout(() => state.map?.invalidateSize({ pan: false }), 250);
+      window.setTimeout(() => state.map?.invalidateSize({ pan: false }), 900);
+    });
   }
 
   async function loadCoordinateReviews() {
