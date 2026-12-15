@@ -33,6 +33,8 @@
     situationPoints: [],
     lgaCodeToName: {},
     lgaNameToCode: {},
+    boundaryLayers: [],
+    boundaryRequest: 0,
     situationLayerVisible: false,
     pollingUnitRequest: 0
   };
@@ -242,6 +244,80 @@
 
   function normalizeArea(value) {
     return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  function removeAdminBoundaries() {
+    state.boundaryRequest++;
+    state.boundaryLayers.forEach(layer => state.map?.removeLayer(layer));
+    state.boundaryLayers = [];
+  }
+
+  async function loadAdminBoundaries() {
+    const requestId = ++state.boundaryRequest;
+    state.boundaryLayers.forEach(layer => state.map?.removeLayer(layer));
+    state.boundaryLayers = [];
+
+    const stateName = $("stateFilter").value;
+    const lgaName = $("lgaFilter").value;
+    if (!stateName || !state.map) return;
+
+    const escapeSql = value => String(value).replace(/'/g, "''");
+    const baseUrl = "https://services3.arcgis.com/7J7WB6yJX0pYke9q/ArcGIS/rest/services/AFO_Updated_WebMAP_WFL1/FeatureServer/";
+    const queryLayer = async (layerId, where) => {
+      const params = new URLSearchParams({
+        where,
+        outFields: "ADM1_EN,ADM2_EN",
+        returnGeometry: "true",
+        outSR: "4326",
+        f: "geojson"
+      });
+      const response = await fetch(baseUrl + layerId + "/query?" + params.toString(), {
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!response.ok) throw new Error("Boundary service returned HTTP " + response.status);
+      const data = await response.json();
+      if (data.error) throw new Error(data.error.message || "Boundary service query failed.");
+      return data;
+    };
+
+    try {
+      const stateWhere = "ADM1_EN = '" + escapeSql(stateName) + "'";
+      const stateData = await queryLayer(1, stateWhere);
+      if (requestId !== state.boundaryRequest) return;
+      if (!Array.isArray(stateData.features) || !stateData.features.length) {
+        throw new Error("No state boundary matched " + stateName + ".");
+      }
+
+      const stateLayer = L.geoJSON(stateData, {
+        style: { color: "#0f766e", weight: 3, opacity: 0.95, fillColor: "#14b8a6", fillOpacity: 0.07 }
+      }).addTo(state.map);
+      state.boundaryLayers.push(stateLayer);
+      let focusLayer = stateLayer;
+
+      if (lgaName) {
+        const lgaWhere = "ADM1_EN = '" + escapeSql(stateName) +
+          "' AND ADM2_EN = '" + escapeSql(lgaName) + "'";
+        const lgaData = await queryLayer(5, lgaWhere);
+        if (requestId !== state.boundaryRequest) return;
+        if (Array.isArray(lgaData.features) && lgaData.features.length) {
+          const lgaLayer = L.geoJSON(lgaData, {
+            style: { color: "#b45309", weight: 3, opacity: 1, fillColor: "#f59e0b", fillOpacity: 0.13 }
+          }).addTo(state.map);
+          state.boundaryLayers.push(lgaLayer);
+          focusLayer = lgaLayer;
+        } else {
+          notice("State boundary loaded, but no matching LGA boundary was returned for " + lgaName + ".", true);
+        }
+      }
+
+      const bounds = focusLayer.getBounds();
+      if (bounds.isValid()) state.map.fitBounds(bounds, { padding: [28, 28], maxZoom: lgaName ? 11 : 8 });
+    } catch (error) {
+      if (requestId === state.boundaryRequest) {
+        notice("State/LGA boundary could not be loaded. Report GPS markers remain available where coordinates exist. " +
+          (error.message || ""), true);
+      }
+    }
   }
 
   function situationPointMatchesArea(point) {
@@ -749,6 +825,7 @@
 
     populateLGAs(state.reports);
     applyFilters();
+    removeAdminBoundaries();
     state.map?.setView([9.082, 8.6753], 6);
   });
 
@@ -756,9 +833,13 @@
     $("lgaFilter").value = "";
     await populateLGAs(state.reports);
     applyFilters();
+    await loadAdminBoundaries();
   });
 
-  $("lgaFilter").addEventListener("change", applyFilters);
+  $("lgaFilter").addEventListener("change", () => {
+    applyFilters();
+    loadAdminBoundaries();
+  });
 
   $("refreshMap").addEventListener("click", async () => {
     await Promise.all([loadReports(), loadINECStates()]);
