@@ -32,8 +32,6 @@
     situationMarkers: [],
     situationPoints: [],
     situationLayerVisible: false,
-    boundaryLayer: null,
-    boundaryRequest: 0,
     pollingUnitRequest: 0
   };
 
@@ -232,52 +230,11 @@
     return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
-  async function showStateBoundary(stateName) {
-    const requestId = ++state.boundaryRequest;
-    if (state.boundaryLayer) state.map.removeLayer(state.boundaryLayer);
-    state.boundaryLayer = null;
-    if (!stateName) return null;
-    try {
-      const params = new URLSearchParams({
-        where: "1=1",
-        outFields: "ADM1_EN",
-        returnGeometry: "true",
-        outSR: "4326",
-        f: "geojson"
-      });
-      const response = await fetch(
-        "https://services3.arcgis.com/7J7WB6yJX0pYke9q/ArcGIS/rest/services/AFO_Updated_WebMAP_WFL1/FeatureServer/1/query?" + params.toString(),
-        { signal: AbortSignal.timeout(15000) }
-      );
-      if (!response.ok) throw new Error("State boundary service returned HTTP " + response.status);
-      const geojson = await response.json();
-      if (requestId !== state.boundaryRequest) return null;
-      const feature = (geojson.features || []).find(item =>
-        normalizeArea(item.properties?.ADM1_EN) === normalizeArea(stateName)
-      );
-      if (!feature) throw new Error("No matching state boundary was returned.");
-      state.boundaryLayer = L.geoJSON(feature, {
-        style: { color: "#0f766e", weight: 3, opacity: 0.95, fillColor: "#14b8a6", fillOpacity: 0.08 }
-      }).addTo(state.map);
-      return state.boundaryLayer.getBounds();
-    } catch (error) {
-      if (requestId === state.boundaryRequest) {
-        notice("State boundary is temporarily unavailable; using GPS report locations where available.", true);
-      }
-      return null;
-    }
-  }
-
   function focusFilteredArea(reports) {
     if (!state.map) return;
     const selectedState = $("stateFilter").value;
     const selectedLGA = $("lgaFilter").value;
-    if (!selectedState) {
-      state.boundaryRequest++;
-      if (state.boundaryLayer) state.map.removeLayer(state.boundaryLayer);
-      state.boundaryLayer = null;
-      return;
-    }
+    if (!selectedState) return;
 
     const bounds = [];
     reports.forEach(report => {
@@ -295,20 +252,13 @@
         if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat,lng]);
       });
     }
-    showStateBoundary(selectedState).then(boundaryBounds => {
-      if (selectedState !== $("stateFilter").value) return;
-      if (selectedLGA && bounds.length) {
-        state.map.fitBounds(L.latLngBounds(bounds), { padding: [35, 35], maxZoom: 13 });
-      } else if (boundaryBounds && boundaryBounds.isValid()) {
-        state.map.fitBounds(boundaryBounds, { padding: [25, 25], maxZoom: 9 });
-      } else if (bounds.length) {
-        state.map.fitBounds(L.latLngBounds(bounds), { padding: [35, 35], maxZoom: selectedLGA ? 13 : 9 });
-      } else {
-        notice("No GPS-backed reports are available in " + selectedState +
-          (selectedLGA ? " / " + selectedLGA : "") +
-          ". The state filter is active, but there are no report coordinates to show.");
-      }
-    });
+    if (bounds.length) {
+      state.map.fitBounds(L.latLngBounds(bounds), { padding: [35, 35], maxZoom: selectedLGA ? 13 : 9 });
+      return;
+    }
+    notice("Reports are filtered to " + selectedState +
+      (selectedLGA ? " / " + selectedLGA : "") +
+      ", but no GPS coordinates are available to focus the map. A verified state-boundary dataset is still required for boundary-only zoom.");
   }
 
   function applyFilters() {
