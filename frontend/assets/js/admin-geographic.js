@@ -295,6 +295,7 @@
     number("pendingReports", filtered.filter(r => r.status === "pending").length);
     number("verifiedReports", filtered.filter(r => r.status === "verified").length);
     number("locationsCount", uniqueLocations.size);
+    renderSituationMarkers();
     focusFilteredArea(filtered);
   }
 
@@ -325,10 +326,23 @@
   }
 
 
+  function renderSituationMarkers() {
+    const selectedState = $("stateFilter").value;
+    const selectedLGA = $("lgaFilter").value;
+    state.situationMarkers.forEach(({ marker, point }) => {
+      const stateMatch = !selectedState ||
+        normalizeArea(point.state || point.state_name || point.state_code) === normalizeArea(selectedState);
+      const lgaMatch = !selectedLGA ||
+        normalizeArea(point.lga || point.local_government || point.lga_name || point.lga_code) === normalizeArea(selectedLGA);
+      if (stateMatch && lgaMatch) marker.addTo(state.map);
+      else marker.remove();
+    });
+  }
+
   async function toggleSituationGPS() {
     const button = $("toggleReportGPS");
     if (state.situationLayerVisible) {
-      state.situationMarkers.forEach(marker => marker.remove());
+      state.situationMarkers.forEach(entry => entry.marker.remove());
       state.situationMarkers = [];
       state.situationLayerVisible = false;
       button.textContent = "Show Incident & Observer GPS";
@@ -363,10 +377,10 @@
         timestamp.textContent = "Submitted GPS: " + lat.toFixed(5) + ", " + lng.toFixed(5);
         popup.append(title,detail,status,timestamp);
         marker.bindPopup(popup);
-        marker.addTo(state.map);
-        state.situationMarkers.push(marker);
+        state.situationMarkers.push({ marker, point });
       });
       state.situationLayerVisible = true;
+      renderSituationMarkers();
       button.textContent = "Hide Incident & Observer GPS";
       $("puNotice").textContent = points.length.toLocaleString() + " GPS-backed incident/observation records loaded. Red = incidents; purple = polling-unit observations. These are not official polling-unit coordinates.";
       if (state.situationMarkers.length) {
