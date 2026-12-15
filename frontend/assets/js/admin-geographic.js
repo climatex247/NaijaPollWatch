@@ -364,7 +364,7 @@
     }
     notice("Reports are filtered to " + selectedState +
       (selectedLGA ? " / " + selectedLGA : "") +
-      ", but no GPS coordinates are available to focus the map. A verified state-boundary dataset is still required for boundary-only zoom.");
+      ", but no GPS-backed report markers are available here. The administrative boundary overlay will still focus the map when its service responds.");
   }
 
   function applyFilters() {
