@@ -548,6 +548,25 @@ loadStates();
 
 })();
 </script>
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then(function (registration) {
+        console.info('Naija Poll Watch offline shell registered:', registration.scope);
+      })
+      .catch(function (error) {
+        console.error('Offline shell registration failed:', error);
+        var status = document.getElementById('message');
+        if (status) {
+          status.textContent = 'Offline page caching could not be enabled on this browser. Keep this page open until the report is submitted.';
+          status.className = 'error';
+          status.style.display = 'block';
+        }
+      });
+  });
+}
+</script>
  <script src="/assets/js/npw-incident-offline.js"></script>
 </body>
 </html>
