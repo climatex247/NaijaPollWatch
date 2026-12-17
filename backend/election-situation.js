@@ -79,6 +79,173 @@ function registerElectionSituationRoutes(app, {
         }
     });
 
+
+    // INCIDENT REFERRAL REGISTER
+    // These endpoints record referrals made by authorised staff. They do not
+    // transmit reports to police, INEC or emergency services automatically.
+    router.get('/referrals', async (req, res) => {
+        try {
+            const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+            const values = [];
+            const filters = [];
+            const reference = String(req.query.reference || '').trim().slice(0, 40);
+            const status = String(req.query.status || '').trim();
+            if (reference) {
+                values.push(reference);
+                filters.push(`r.incident_reference = ${values.length}`);
+            }
+            if (status) {
+                const allowed = ['initiated', 'contacted', 'acknowledged', 'action_reported', 'closed', 'unsuccessful'];
+                if (!allowed.includes(status)) {
+                    return res.status(400).json({ success: false, message: 'Invalid referral status.' });
+                }
+                values.push(status);
+                filters.push(`r.referral_status = ${values.length}`);
+            }
+            values.push(limit);
+            const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
+            const result = await pool.query(
+                `SELECT r.id, r.incident_reference, r.receiving_organisation,
+                        r.receiving_contact_name, r.contact_method,
+                        r.referral_reason, r.referral_status, r.external_reference,
+                        r.outcome_notes, r.referred_at, r.acknowledged_at,
+                        r.closed_at, r.created_by, r.updated_by, r.created_at, r.updated_at,
+                        i.severity, i.state_code, i.lga_code, i.ward_code, i.polling_unit_code
+                 FROM election_incident_referrals r
+                 JOIN election_incidents i ON i.id = r.incident_id
+                 ${where}
+                 ORDER BY r.referred_at DESC, r.id DESC
+                 LIMIT ${values.length}`,
+                values
+            );
+            return res.json({ success: true, count: result.rowCount, referrals: result.rows });
+        } catch (error) {
+            console.error('Incident referral register:', error.message);
+            return res.status(500).json({ success: false, message: 'Unable to load incident referrals.' });
+        }
+    });
+
+    router.post('/incidents/:reference/referrals', async (req, res) => {
+        const client = await pool.connect();
+        try {
+            const reference = String(req.params.reference || '').trim().slice(0, 40);
+            const organisation = typeof req.body.organisation === 'string' ? req.body.organisation.trim().slice(0, 180) : '';
+            const contactName = typeof req.body.contactName === 'string' ? req.body.contactName.trim().slice(0, 160) : null;
+            const contactDetails = typeof req.body.contactDetails === 'string' ? req.body.contactDetails.trim().slice(0, 240) : null;
+            const method = String(req.body.contactMethod || '').trim();
+            const reason = typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 2000) : '';
+            const allowedMethods = ['phone', 'sms', 'email', 'in_person', 'other'];
+            if (!reference || !organisation || !reason || !allowedMethods.includes(method)) {
+                return res.status(400).json({ success: false, message: 'Incident, receiving organisation, contact method and referral reason are required.' });
+            }
+
+            await client.query('BEGIN');
+            const incidentResult = await client.query(
+                `SELECT id, incident_reference, severity, status, state_code, lga_code, ward_code, polling_unit_code
+                 FROM election_incidents WHERE incident_reference = $1 FOR SHARE`,
+                [reference]
+            );
+            if (!incidentResult.rowCount) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ success: false, message: 'Incident not found.' });
+            }
+            const incident = incidentResult.rows[0];
+            const userId = String(getUserId(req));
+            const inserted = await client.query(
+                `INSERT INTO election_incident_referrals
+                    (incident_id, incident_reference, receiving_organisation,
+                     receiving_contact_name, receiving_contact_details, contact_method,
+                     referral_reason, referral_status, created_by, updated_by)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,'initiated',$8,$8)
+                 RETURNING id, incident_reference, receiving_organisation, contact_method,
+                           referral_status, referred_at, created_by`,
+                [incident.id, reference, organisation, contactName || null, contactDetails || null, method, reason, userId]
+            );
+            await client.query(
+                `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, details)
+                 VALUES ($1, 'incident_referral_initiated', 'election_incident_referral', $2, $3::jsonb)`,
+                [userId, String(inserted.rows[0].id), JSON.stringify({
+                    incidentReference: reference,
+                    receivingOrganisation: organisation,
+                    contactMethod: method,
+                    referralStatus: 'initiated'
+                })]
+            );
+            await client.query('COMMIT');
+            return res.status(201).json({
+                success: true,
+                message: 'Referral recorded. This system has NOT automatically contacted the receiving organisation.',
+                referral: inserted.rows[0],
+                externalNotificationSent: false
+            });
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            console.error('Create incident referral:', error.message);
+            return res.status(500).json({ success: false, message: 'Unable to record the incident referral.' });
+        } finally {
+            client.release();
+        }
+    });
+
+    router.patch('/referrals/:id/status', async (req, res) => {
+        const client = await pool.connect();
+        try {
+            const id = Number.parseInt(req.params.id, 10);
+            const status = String(req.body.status || '').trim();
+            const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 2000) : '';
+            const externalReference = typeof req.body.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 120) : null;
+            const allowed = ['initiated', 'contacted', 'acknowledged', 'action_reported', 'closed', 'unsuccessful'];
+            if (!Number.isSafeInteger(id) || id < 1 || !allowed.includes(status)) {
+                return res.status(400).json({ success: false, message: 'A valid referral ID and status are required.' });
+            }
+            if (['acknowledged', 'action_reported', 'closed'].includes(status) && !note) {
+                return res.status(400).json({ success: false, message: 'Add a note recording the acknowledgement or reported outcome.' });
+            }
+            await client.query('BEGIN');
+            const current = await client.query(
+                'SELECT * FROM election_incident_referrals WHERE id = $1 FOR UPDATE', [id]
+            );
+            if (!current.rowCount) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ success: false, message: 'Referral not found.' });
+            }
+            const userId = String(getUserId(req));
+            const updated = await client.query(
+                `UPDATE election_incident_referrals
+                 SET referral_status = $1,
+                     outcome_notes = CASE WHEN $2 = '' THEN outcome_notes ELSE $2 END,
+                     external_reference = COALESCE($3, external_reference),
+                     acknowledged_at = CASE WHEN $1 = 'acknowledged' AND acknowledged_at IS NULL THEN NOW() ELSE acknowledged_at END,
+                     closed_at = CASE WHEN $1 = 'closed' THEN NOW() WHEN $1 <> 'closed' THEN NULL ELSE closed_at END,
+                     updated_by = $4, updated_at = NOW()
+                 WHERE id = $5
+                 RETURNING id, incident_reference, receiving_organisation, referral_status,
+                           external_reference, outcome_notes, referred_at, acknowledged_at,
+                           closed_at, updated_by, updated_at`,
+                [status, note, externalReference || null, userId, id]
+            );
+            await client.query(
+                `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, details)
+                 VALUES ($1, 'incident_referral_status_updated', 'election_incident_referral', $2, $3::jsonb)`,
+                [userId, String(id), JSON.stringify({
+                    incidentReference: current.rows[0].incident_reference,
+                    previousStatus: current.rows[0].referral_status,
+                    newStatus: status,
+                    externalReference: externalReference || null,
+                    note
+                })]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, referral: updated.rows[0] });
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            console.error('Update incident referral:', error.message);
+            return res.status(500).json({ success: false, message: 'Unable to update the referral.' });
+        } finally {
+            client.release();
+        }
+    });
+
     // NATIONAL SUMMARY
     router.get('/summary', async (req, res) => {
         try {
