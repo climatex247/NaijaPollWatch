@@ -97,7 +97,7 @@
     const el = document.getElementById('npwNetworkState');
     if (el) el.textContent = navigator.onLine
       ? 'Connection appears available. Server confirmation is still required.'
-      : 'OFFLINE: reports will be saved securely on this device and queued for upload.';
+      : 'OFFLINE: reports can be saved on this device and queued for upload.';
   }
 
   function renderQueue() {
@@ -117,7 +117,7 @@
         detail.textContent = ' — ' + (
           report.status === 'sent' ? 'Received by server' :
           report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
-          'Pending upload'
+          'Pending upload' + (report.lastError ? ': ' + report.lastError : '')
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
         item.append(title, detail);
         list.appendChild(item);
@@ -141,6 +141,30 @@
     } catch (_) {}
   }
 
+  function offlineGeoResponse(saved) {
+    return new Response(JSON.stringify(saved.data), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-NPW-Offline-Cache': '1',
+        'X-NPW-Geo-Saved-At': saved.savedAt || ''
+      }
+    });
+  }
+
+  async function readCachedGeo(key) {
+    try {
+      const database = await openDB();
+      return await new Promise((resolve, reject) => {
+        const req = database.transaction('geo', 'readonly').objectStore('geo').get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
   // Geography dropdown data previously fetched online remains available offline.
   const originalFetch = window.fetch.bind(window);
   window.fetch = async function(input, init) {
@@ -151,20 +175,15 @@
       const key = parsed.pathname + parsed.search;
       try {
         const response = await originalFetch(input, init);
-        cacheGeoResponse(url, response);
+        await cacheGeoResponse(url, response);
+        if (response.status >= 500) {
+          const saved = await readCachedGeo(key);
+          if (saved) return offlineGeoResponse(saved);
+        }
         return response;
       } catch (error) {
-        try {
-          const database = await openDB();
-          const saved = await new Promise((resolve, reject) => {
-            const req = database.transaction('geo', 'readonly').objectStore('geo').get(key);
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-          });
-          if (saved) return new Response(JSON.stringify(saved.data), {
-            status: 200, headers: { 'Content-Type': 'application/json', 'X-NPW-Offline-Cache': '1' }
-          });
-        } catch (_) {}
+        const saved = await readCachedGeo(key);
+        if (saved) return offlineGeoResponse(saved);
         throw error;
       }
     }
@@ -173,7 +192,7 @@
 
   async function saveAndSend(payload) {
     const record = {
-      clientReportId: crypto.randomUUID(),
+      clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
       status: 'pending',
       createdAt: new Date().toISOString(),
@@ -323,10 +342,20 @@
   }, 50));
 
   window.addEventListener('online', () => { setNetworkState(); syncQueue(); });
+  window.addEventListener('npw-auth-ready', () => { if (navigator.onLine) syncQueue(); });
   window.addEventListener('offline', setNetworkState);
   document.addEventListener('DOMContentLoaded', () => {
     ensurePanel();
     setNetworkState();
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then(granted => {
+        const note = document.getElementById('npwOfflineMessage');
+        if (!granted && note) {
+          note.textContent = 'Browser storage may be cleared by the device. Keep the phone protected and reconnect regularly to upload queued reports.';
+          note.hidden = false;
+        }
+      }).catch(() => {});
+    }
     installFormHandler();
     renderQueue();
     if (navigator.onLine) syncQueue();
