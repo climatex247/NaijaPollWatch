@@ -46,19 +46,25 @@
     });
   }
 
-  function token() {
+  async function token() {
     try {
+      if (window.NPW_AUTH_READY && typeof window.NPW_AUTH_READY.then === 'function') {
+        await window.NPW_AUTH_READY;
+      }
       if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
-        return Promise.resolve(window.NPW_AUTH.getJWTToken());
+        const current = await window.NPW_AUTH.getJWTToken();
+        if (current) return current;
+      }
+      if (typeof window.NPW_GET_JWT === 'function') {
+        const current = await window.NPW_GET_JWT();
+        if (current) return current;
       }
     } catch (_) {}
-    return Promise.resolve(
-      sessionStorage.getItem('npw_token') ||
+    return sessionStorage.getItem('npw_token') ||
       localStorage.getItem('npw_token') ||
       localStorage.getItem('accessToken') ||
       localStorage.getItem('authToken') ||
-      localStorage.getItem('token')
-    );
+      localStorage.getItem('token');
   }
 
   function message(text, kind) {
@@ -82,7 +88,7 @@
       '<p id="npwQueueCount">Checking saved reports…</p>' +
       '<button type="button" id="npwSyncNow">Sync saved reports when online</button>' +
       '<div id="npwQueueList" aria-live="polite"></div>' +
-      '<p class="muted">Reports saved on this phone are not received by Naija Poll Watch until they show “Received by server”. Keep this device with you and open this page again when connected.</p>';
+      '<p class="muted">Reports saved in this browser are not received by Naija Poll Watch until they show “Received by server”. Device storage is not encrypted by this feature; protect your phone with a screen lock.</p>';
     main.insertBefore(panel, main.firstChild);
     document.getElementById('npwSyncNow').addEventListener('click', syncQueue);
   }
