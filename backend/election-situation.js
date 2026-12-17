@@ -79,7 +79,8 @@ function registerElectionSituationRoutes(app, {
         }
     });
 
-    // INCIDENT REFERRAL REGISTER\n    // List human-recorded referrals. External contact is never implied by this record.
+    // INCIDENT REFERRAL REGISTER
+    // List human-recorded referrals. External contact is never implied by this record.
     router.get('/referrals', async (req, res) => {
         try {
             const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
@@ -113,7 +114,8 @@ function registerElectionSituationRoutes(app, {
                 where,
                 'ORDER BY r.referred_at DESC, r.id DESC',
                 'LIMIT ' + '$' + values.length
-            ].filter(Boolean).join('\n');
+            ].filter(Boolean).join('
+');
             const result = await pool.query(sql, values);
             return res.json({ success: true, count: result.rowCount, referrals: result.rows });
         } catch (error) {
