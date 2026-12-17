@@ -114,8 +114,7 @@ function registerElectionSituationRoutes(app, {
                 where,
                 'ORDER BY r.referred_at DESC, r.id DESC',
                 'LIMIT ' + '$' + values.length
-            ].filter(Boolean).join('
-');
+            ].filter(Boolean).join('\n');
             const result = await pool.query(sql, values);
             return res.json({ success: true, count: result.rowCount, referrals: result.rows });
         } catch (error) {
