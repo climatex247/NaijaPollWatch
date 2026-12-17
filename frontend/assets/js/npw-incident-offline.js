@@ -1,0 +1,320 @@
+(function () {
+  'use strict';
+  const DB = 'NPWIncidentOutbox';
+  const VERSION = 1;
+  const STORE = 'reports';
+  let dbPromise;
+
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB, VERSION);
+      req.onupgradeneeded = () => {
+        const database = req.result;
+        if (!database.objectStoreNames.contains(STORE)) {
+          const store = database.createObjectStore(STORE, { keyPath: 'clientReportId' });
+          store.createIndex('status', 'status');
+          store.createIndex('createdAt', 'createdAt');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+
+  async function allReports() {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = database.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function putReport(report) {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(report);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  function token() {
+    try {
+      if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+        return Promise.resolve(window.NPW_AUTH.getJWTToken());
+      }
+    } catch (_) {}
+    return Promise.resolve(
+      sessionStorage.getItem('npw_token') ||
+      localStorage.getItem('npw_token') ||
+      localStorage.getItem('accessToken') ||
+      localStorage.getItem('authToken') ||
+      localStorage.getItem('token')
+    );
+  }
+
+  function message(text, kind) {
+    const box = document.getElementById('npwOfflineMessage');
+    if (!box) return;
+    box.textContent = text;
+    box.dataset.kind = kind || 'info';
+    box.hidden = false;
+  }
+
+  function ensurePanel() {
+    const main = document.querySelector('main');
+    if (!main || document.getElementById('npwOfflinePanel')) return;
+    const panel = document.createElement('section');
+    panel.className = 'card';
+    panel.id = 'npwOfflinePanel';
+    panel.innerHTML =
+      '<h2>Offline reporting and sync</h2>' +
+      '<p id="npwNetworkState" role="status">Checking connection…</p>' +
+      '<p id="npwOfflineMessage" class="notice" hidden></p>' +
+      '<p id="npwQueueCount">Checking saved reports…</p>' +
+      '<button type="button" id="npwSyncNow">Sync saved reports when online</button>' +
+      '<div id="npwQueueList" aria-live="polite"></div>' +
+      '<p class="muted">Reports saved on this phone are not received by Naija Poll Watch until they show “Received by server”. Keep this device safe and open this page again when connected.</p>';
+    main.insertBefore(panel, main.firstChild);
+    document.getElementById('npwSyncNow').addEventListener('click', syncQueue);
+  }
+
+  function setNetworkState() {
+    const el = document.getElementById('npwNetworkState');
+    if (el) el.textContent = navigator.onLine
+      ? 'Connection appears available. Server confirmation is still required.'
+      : 'OFFLINE: reports will be saved securely on this device and queued for upload.';
+  }
+
+  function renderQueue() {
+    return allReports().then(reports => {
+      const count = document.getElementById('npwQueueCount');
+      const list = document.getElementById('npwQueueList');
+      if (!count || !list) return;
+      const pending = reports.filter(r => r.status !== 'sent').length;
+      count.textContent = reports.length + ' saved report(s); ' + pending + ' awaiting successful server receipt.';
+      list.replaceChildren();
+      reports.sort((a,b) => a.createdAt.localeCompare(b.createdAt)).forEach(report => {
+        const item = document.createElement('p');
+        item.className = 'report';
+        const title = document.createElement('strong');
+        title.textContent = report.payload.title || 'Election incident';
+        const detail = document.createElement('span');
+        detail.textContent = ' — ' + (
+          report.status === 'sent' ? 'Received by server' :
+          report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
+          'Pending upload'
+        ) + ' · ' + new Date(report.createdAt).toLocaleString();
+        item.append(title, detail);
+        list.appendChild(item);
+      });
+    }).catch(error => message('Local offline storage is unavailable: ' + error.message, 'error'));
+  }
+
+  async function cacheGeoResponse(url, response) {
+    try {
+      if (!response.ok) return;
+      const copy = response.clone();
+      const data = await copy.json();
+      const database = await openDB();
+      const key = new URL(url, location.href).pathname + new URL(url, location.href).search;
+      await new Promise((resolve, reject) => {
+        const tx = database.transaction('geo', 'readwrite');
+        tx.objectStore('geo').put({ key, data, savedAt: new Date().toISOString() });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (_) {}
+  }
+
+  // Geography dropdown data previously fetched online remains available offline.
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async function(input, init) {
+    const url = typeof input === 'string' ? input : input.url;
+    const parsed = new URL(url, location.href);
+    if (parsed.origin === location.origin && parsed.pathname.startsWith('/api/geo/') &&
+        (!init || !init.method || init.method.toUpperCase() === 'GET')) {
+      const key = parsed.pathname + parsed.search;
+      try {
+        const response = await originalFetch(input, init);
+        cacheGeoResponse(url, response);
+        return response;
+      } catch (error) {
+        try {
+          const database = await openDB();
+          const saved = await new Promise((resolve, reject) => {
+            const req = database.transaction('geo', 'readonly').objectStore('geo').get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          if (saved) return new Response(JSON.stringify(saved.data), {
+            status: 200, headers: { 'Content-Type': 'application/json', 'X-NPW-Offline-Cache': '1' }
+          });
+        } catch (_) {}
+        throw error;
+      }
+    }
+    return originalFetch(input, init);
+  };
+
+  async function saveAndSend(payload) {
+    const record = {
+      clientReportId: crypto.randomUUID(),
+      payload,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      lastError: null,
+      serverReference: null
+    };
+    await putReport(record);
+    await renderQueue();
+
+    if (!navigator.onLine) {
+      message('Saved on this phone. NOT YET SENT to the command centre. It will upload when a connection returns.', 'info');
+      return;
+    }
+    await syncOne(record);
+  }
+
+  async function syncOne(record) {
+    const jwt = await token();
+    if (!jwt) {
+      record.lastError = 'Sign in again to upload this saved report.';
+      record.status = 'pending';
+      await putReport(record);
+      return;
+    }
+    try {
+      const response = await originalFetch('/api/incidents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + jwt },
+        body: JSON.stringify({ ...record.payload, clientReportId: record.clientReportId })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success === false) {
+        const permanent = response.status >= 400 && response.status < 500 &&
+          response.status !== 401 && response.status !== 403 && response.status !== 408 && response.status !== 429;
+        record.status = permanent ? 'attention' : 'pending';
+        record.lastError = data.message || ('Upload failed (' + response.status + ')');
+      } else {
+        record.status = 'sent';
+        record.lastError = null;
+        record.serverReference = data.incident && data.incident.incident_reference || null;
+        record.receivedAt = new Date().toISOString();
+      }
+    } catch (error) {
+      record.status = 'pending';
+      record.lastError = 'No server connection. Will retry.';
+    }
+    await putReport(record);
+  }
+
+  async function syncQueue() {
+    if (!navigator.onLine) {
+      message('This phone is offline. Reports remain safely queued on this device.', 'info');
+      return;
+    }
+    message('Checking saved reports and attempting upload…', 'info');
+    const reports = await allReports();
+    for (const report of reports) {
+      if (report.status === 'pending') await syncOne(report);
+    }
+    await renderQueue();
+    const latest = await allReports();
+    const pending = latest.filter(r => r.status === 'pending').length;
+    const attention = latest.filter(r => r.status === 'attention').length;
+    const sent = latest.filter(r => r.status === 'sent').length;
+    message(sent + ' report(s) confirmed received by server; ' + pending + ' still pending; ' + attention + ' need attention.', pending || attention ? 'info' : 'success');
+  }
+
+  function formPayload() {
+    const value = id => document.getElementById(id).value;
+    const location = {
+      stateCode: value('stateCode'), lgaCode: value('lgaCode'),
+      wardCode: value('wardCode'), pollingUnitCode: value('pollingUnitCode')
+    };
+    const chosen = Object.values(location).filter(Boolean).length;
+    if (chosen > 0 && chosen < 4) throw new Error('Select the complete State, LGA, Ward and Polling Unit, or clear all four and submit using GPS/location description.');
+    const date = new Date(value('occurredAt'));
+    if (!Number.isFinite(date.getTime())) throw new Error('Enter when the incident happened.');
+    return {
+      incidentType: value('incidentType'),
+      title: value('title').trim(),
+      description: value('description').trim(),
+      ...location,
+      occurredAt: date.toISOString(),
+      severity: value('severity'),
+      latitude: window.NPW_INCIDENT_LATITUDE ?? null,
+      longitude: window.NPW_INCIDENT_LONGITUDE ?? null,
+      evidence: []
+    };
+  }
+
+  function installFormHandler() {
+    const form = document.getElementById('incidentForm');
+    if (!form) return;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const button = document.getElementById('submitButton');
+      button.disabled = true;
+      try {
+        const payload = formPayload();
+        if (!payload.incidentType || !payload.title || !payload.description) {
+          throw new Error('Complete the incident category, title and details.');
+        }
+        await saveAndSend(payload);
+        form.reset();
+        if (typeof window.setIncidentLocation === 'function') window.setIncidentLocation(null, null, 'clear');
+      } catch (error) {
+        message(error.message || 'Could not save this report on this phone.', 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Submit Incident Report';
+      }
+    }, true);
+  }
+
+  // Mirror GPS coordinates from the existing page's location setter.
+  const gpsButton = document.getElementById('gpsButton');
+  if (gpsButton) {
+    gpsButton.addEventListener('click', () => {
+      setTimeout(() => {
+        const status = document.getElementById('gpsStatus');
+        if (!status) return;
+        const match = status.textContent.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+        if (match) {
+          window.NPW_INCIDENT_LATITUDE = Number(match[1]);
+          window.NPW_INCIDENT_LONGITUDE = Number(match[2]);
+        }
+      }, 1000);
+    });
+  }
+  const map = document.getElementById('gpsMap');
+  if (map) map.addEventListener('click', () => setTimeout(() => {
+    const status = document.getElementById('gpsStatus');
+    const match = status && status.textContent.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+    if (match) {
+      window.NPW_INCIDENT_LATITUDE = Number(match[1]);
+      window.NPW_INCIDENT_LONGITUDE = Number(match[2]);
+    }
+  }, 50));
+
+  window.addEventListener('online', () => { setNetworkState(); syncQueue(); });
+  window.addEventListener('offline', setNetworkState);
+  document.addEventListener('DOMContentLoaded', () => {
+    ensurePanel();
+    setNetworkState();
+    installFormHandler();
+    renderQueue();
+    if (navigator.onLine) syncQueue();
+  });
+  if (document.readyState !== 'loading') {
+    ensurePanel(); setNetworkState(); installFormHandler(); renderQueue();
+  }
+})();
