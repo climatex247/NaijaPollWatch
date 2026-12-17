@@ -16,6 +16,9 @@
           store.createIndex('status', 'status');
           store.createIndex('createdAt', 'createdAt');
         }
+        if (!database.objectStoreNames.contains('geo')) {
+          database.createObjectStore('geo', { keyPath: 'key' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -270,7 +273,9 @@
         }
         await saveAndSend(payload);
         form.reset();
-        if (typeof window.setIncidentLocation === 'function') window.setIncidentLocation(null, null, 'clear');
+        if (typeof window.NPW_CLEAR_INCIDENT_LOCATION === 'function') window.NPW_CLEAR_INCIDENT_LOCATION();
+        window.NPW_INCIDENT_LATITUDE = null;
+        window.NPW_INCIDENT_LONGITUDE = null;
       } catch (error) {
         message(error.message || 'Could not save this report on this phone.', 'error');
       } finally {
