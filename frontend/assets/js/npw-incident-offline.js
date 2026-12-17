@@ -82,7 +82,7 @@
       '<p id="npwQueueCount">Checking saved reports…</p>' +
       '<button type="button" id="npwSyncNow">Sync saved reports when online</button>' +
       '<div id="npwQueueList" aria-live="polite"></div>' +
-      '<p class="muted">Reports saved on this phone are not received by Naija Poll Watch until they show “Received by server”. Keep this device safe and open this page again when connected.</p>';
+      '<p class="muted">Reports saved on this phone are not received by Naija Poll Watch until they show “Received by server”. Keep this device with you and open this page again when connected.</p>';
     main.insertBefore(panel, main.firstChild);
     document.getElementById('npwSyncNow').addEventListener('click', syncQueue);
   }
@@ -182,6 +182,12 @@
       return;
     }
     await syncOne(record);
+    await renderQueue();
+    if (record.status === 'sent') {
+      message('Report received by the Naija Poll Watch server. Reference: ' + (record.serverReference || 'check My Reports'), 'success');
+    } else {
+      message('Report saved on this phone but not yet received by the command centre. ' + (record.lastError || 'It will retry when a connection is available.'), 'info');
+    }
   }
 
   async function syncOne(record) {
