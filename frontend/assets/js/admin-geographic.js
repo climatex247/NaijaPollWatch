@@ -30,6 +30,11 @@
     unitMarkers: [],
     roadRouteLayer: null,
     situationMarkers: [],
+    situationPoints: [],
+    lgaCodeToName: {},
+    lgaNameToCode: {},
+    boundaryLayers: [],
+    boundaryRequest: 0,
     situationLayerVisible: false,
     pollingUnitRequest: 0
   };
@@ -188,7 +193,9 @@
     const requestId = ++lgaDirectoryRequest;
     let lgas = [];
 
-    const selectedState = state.states.find(item => item.name === selectedStateName);
+    const selectedState = state.states.find(item =>
+      normalizeArea(item.name) === normalizeArea(selectedStateName)
+    );
     if (selectedState) {
       try {
         const response = await apiFetch("/api/geo/lgas?stateCode=" + encodeURIComponent(selectedState.code));
@@ -197,6 +204,14 @@
           throw new Error(data.message || "Could not load the complete LGA directory.");
         }
         lgas = data.lgas.map(item => item.name).filter(Boolean);
+        state.lgaCodeToName = {};
+        state.lgaNameToCode = {};
+        data.lgas.forEach(item => {
+          if (item.code != null && item.name) {
+            state.lgaCodeToName[String(item.code)] = item.name;
+            state.lgaNameToCode[normalizeArea(item.name)] = String(item.code);
+          }
+        });
       } catch (error) {
         lgas = reports
           .filter(report => report.state === selectedStateName)
@@ -209,6 +224,8 @@
     }
 
     lgas = [...new Set(lgas)].sort();
+    if (requestId !== lgaDirectoryRequest) return;
+
     if (requestId !== lgaDirectoryRequest) return;
 
     select.replaceChildren();
@@ -225,6 +242,139 @@
     select.value = lgas.includes(current) ? current : "";
   }
 
+  function normalizeArea(value) {
+    return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  function removeAdminBoundaries() {
+    state.boundaryRequest++;
+    state.boundaryLayers.forEach(layer => state.map?.removeLayer(layer));
+    state.boundaryLayers = [];
+  }
+
+  async function loadAdminBoundaries() {
+    const requestId = ++state.boundaryRequest;
+    state.boundaryLayers.forEach(layer => state.map?.removeLayer(layer));
+    state.boundaryLayers = [];
+
+    const stateName = $("stateFilter").value;
+    const lgaName = $("lgaFilter").value;
+    if (!stateName || !state.map) return;
+
+    const escapeSql = value => String(value).replace(/'/g, "''");
+    const boundaryStateName = normalizeArea(stateName) === "fct" ||
+      normalizeArea(stateName) === "federalcapitalterritory"
+        ? "Federal Capital Territory"
+        : stateName;
+    const baseUrl = "https://services3.arcgis.com/7J7WB6yJX0pYke9q/ArcGIS/rest/services/Annual_Flood_Forecast_2026_WFL1/FeatureServer/";
+    const queryLayer = async (layerId, where) => {
+      const params = new URLSearchParams({
+        where,
+        outFields: "ADM1_EN,ADM2_EN",
+        returnGeometry: "true",
+        outSR: "4326",
+        f: "geojson"
+      });
+      const response = await fetch(baseUrl + layerId + "/query?" + params.toString(), {
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!response.ok) throw new Error("Boundary service returned HTTP " + response.status);
+      const data = await response.json();
+      if (data.error) throw new Error(data.error.message || "Boundary service query failed.");
+      return data;
+    };
+
+    try {
+      const stateWhere = "UPPER(ADM1_EN) = UPPER('" + escapeSql(boundaryStateName) + "')";
+      const stateData = await queryLayer(1, stateWhere);
+      if (requestId !== state.boundaryRequest) return;
+      if (!Array.isArray(stateData.features) || !stateData.features.length) {
+        throw new Error("No state boundary matched " + stateName + ".");
+      }
+
+      const stateLayer = L.geoJSON(stateData, {
+        style: { color: "#0f766e", weight: 3, opacity: 0.95, fillColor: "#14b8a6", fillOpacity: 0.07 }
+      }).addTo(state.map);
+      state.boundaryLayers.push(stateLayer);
+      let focusLayer = stateLayer;
+      const stateBounds = stateLayer.getBounds();
+      if (stateBounds.isValid()) {
+        state.map.fitBounds(stateBounds, { padding: [28, 28], maxZoom: 8 });
+      }
+
+      if (lgaName) {
+        const lgaWhere = "UPPER(ADM1_EN) = UPPER('" + escapeSql(boundaryStateName) +
+          "') AND UPPER(ADM2_EN) = UPPER('" + escapeSql(lgaName) + "')";
+        const lgaData = await queryLayer(5, lgaWhere);
+        if (requestId !== state.boundaryRequest) return;
+        if (Array.isArray(lgaData.features) && lgaData.features.length) {
+          const lgaLayer = L.geoJSON(lgaData, {
+            style: { color: "#b45309", weight: 3, opacity: 1, fillColor: "#f59e0b", fillOpacity: 0.13 }
+          }).addTo(state.map);
+          state.boundaryLayers.push(lgaLayer);
+          focusLayer = lgaLayer;
+        } else {
+          notice("State boundary loaded, but no matching LGA boundary was returned for " + lgaName + ".", true);
+        }
+      }
+
+      const bounds = focusLayer.getBounds();
+      if (bounds.isValid()) state.map.fitBounds(bounds, { padding: [28, 28], maxZoom: lgaName ? 11 : 8 });
+    } catch (error) {
+      if (requestId === state.boundaryRequest) {
+        notice("State/LGA boundary could not be loaded. Report GPS markers remain available where coordinates exist. " +
+          (error.message || ""), true);
+      }
+    }
+  }
+
+  function situationPointMatchesArea(point) {
+    const selectedStateName = $("stateFilter").value;
+    const selectedLGAName = $("lgaFilter").value;
+    const selectedState = state.states.find(item =>
+      normalizeArea(item.name) === normalizeArea(selectedStateName)
+    );
+    const pointStateCode = point.state_code == null ? "" : String(point.state_code);
+    const stateMatches = !selectedStateName ||
+      (selectedState && pointStateCode && String(selectedState.code) === pointStateCode) ||
+      normalizeArea(point.state || point.state_name) === normalizeArea(selectedStateName);
+    if (!stateMatches) return false;
+
+    if (!selectedLGAName) return true;
+    const pointLgaCode = point.lga_code == null ? "" : String(point.lga_code);
+    const selectedLgaCode = state.lgaNameToCode[normalizeArea(selectedLGAName)];
+    return (selectedLgaCode && pointLgaCode && selectedLgaCode === pointLgaCode) ||
+      normalizeArea(point.lga || point.local_government || point.lga_name) === normalizeArea(selectedLGAName);
+  }
+
+  function focusFilteredArea(reports) {
+    if (!state.map) return;
+    const selectedState = $("stateFilter").value;
+    const selectedLGA = $("lgaFilter").value;
+    if (!selectedState) return;
+
+    const bounds = [];
+    reports.forEach(report => {
+      const lat = Number(report.latitude ?? report.gps_latitude);
+      const lng = Number(report.longitude ?? report.gps_longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng) &&
+          lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat, lng]);
+    });
+    if (state.situationLayerVisible) {
+      state.situationPoints.filter(situationPointMatchesArea).forEach(point => {
+        const lat = Number(point.latitude), lng = Number(point.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= 4 && lat <= 14 && lng >= 2 && lng <= 15) bounds.push([lat,lng]);
+      });
+    }
+    if (bounds.length) {
+      state.map.fitBounds(L.latLngBounds(bounds), { padding: [35, 35], maxZoom: selectedLGA ? 13 : 9 });
+      return;
+    }
+    notice("Reports are filtered to " + selectedState +
+      (selectedLGA ? " / " + selectedLGA : "") +
+      ", but no GPS-backed report markers are available here. The administrative boundary overlay will still focus the map when its service responds.");
+  }
+
   function applyFilters() {
     const selectedState = $("stateFilter").value;
     const selectedLGA = $("lgaFilter").value;
@@ -238,9 +388,8 @@
       const reportDate = report.created_at
         ? new Date(report.created_at).toISOString().slice(0, 10)
         : "";
-
-      return (!selectedState || report.state === selectedState)
-        && (!selectedLGA || lga === selectedLGA)
+      return (!selectedState || normalizeArea(report.state) === normalizeArea(selectedState))
+        && (!selectedLGA || normalizeArea(lga) === normalizeArea(selectedLGA))
         && (!selectedCategory || report.category === selectedCategory)
         && (!selectedStatus || report.status === selectedStatus)
         && (!from || (reportDate && reportDate >= from))
@@ -249,22 +398,19 @@
 
     state.markers.forEach(marker => marker.remove());
     state.markers = [];
-
     filtered.forEach(addMarker);
     renderTable(filtered);
 
-    const uniqueLocations = new Set(
-      filtered.map(report => [
-        report.state,
-        report.local_government || report.lga,
-        report.ward
-      ].filter(Boolean).join("|")).filter(Boolean)
-    );
+    const uniqueLocations = new Set(filtered.map(report => [
+      report.state, report.local_government || report.lga, report.ward
+    ].filter(Boolean).join("|")).filter(Boolean));
 
     number("totalReports", filtered.length);
     number("pendingReports", filtered.filter(r => r.status === "pending").length);
     number("verifiedReports", filtered.filter(r => r.status === "verified").length);
     number("locationsCount", uniqueLocations.size);
+    renderSituationMarkers();
+    focusFilteredArea(filtered);
   }
 
   async function loadReports() {
@@ -294,11 +440,21 @@
   }
 
 
+  function renderSituationMarkers() {
+    const selectedState = $("stateFilter").value;
+    const selectedLGA = $("lgaFilter").value;
+    state.situationMarkers.forEach(({ marker, point }) => {
+      if (situationPointMatchesArea(point)) marker.addTo(state.map);
+      else marker.remove();
+    });
+  }
+
   async function toggleSituationGPS() {
     const button = $("toggleReportGPS");
     if (state.situationLayerVisible) {
-      state.situationMarkers.forEach(marker => marker.remove());
+      state.situationMarkers.forEach(entry => entry.marker.remove());
       state.situationMarkers = [];
+      state.situationPoints = [];
       state.situationLayerVisible = false;
       button.textContent = "Show Incident & Observer GPS";
       return;
@@ -307,7 +463,8 @@
     button.textContent = "Loading GPS records…";
     try {
       const data = await window.NPW_API.get("/api/admin/election-situation/map-points?limit=2000");
-      const points = data.points || [];
+      const points = Array.isArray(data.points) ? data.points : [];
+      state.situationPoints = points;
       points.forEach(point => {
         const lat = Number(point.latitude), lng = Number(point.longitude);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
@@ -331,10 +488,10 @@
         timestamp.textContent = "Submitted GPS: " + lat.toFixed(5) + ", " + lng.toFixed(5);
         popup.append(title,detail,status,timestamp);
         marker.bindPopup(popup);
-        marker.addTo(state.map);
-        state.situationMarkers.push(marker);
+        state.situationMarkers.push({ marker, point });
       });
       state.situationLayerVisible = true;
+      renderSituationMarkers();
       button.textContent = "Hide Incident & Observer GPS";
       $("puNotice").textContent = points.length.toLocaleString() + " GPS-backed incident/observation records loaded. Red = incidents; purple = polling-unit observations. These are not official polling-unit coordinates.";
       if (state.situationMarkers.length) {
@@ -705,13 +862,42 @@
       $(id).value = "";
     });
 
+    if (state.situationLayerVisible) {
+      state.situationMarkers.forEach(entry => entry.marker.remove());
+      state.situationMarkers = [];
+      state.situationPoints.forEach(point => {
+        const lat = Number(point.latitude), lng = Number(point.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+        const color = point.record_type === "incident" ? "#dc2626" : point.record_type === "observer_attendance" ? "#0284c7" : "#7c3aed";
+        const marker = L.circleMarker([lat,lng], { radius: point.severity === "critical" ? 10 : 7, color, fillColor: color, fillOpacity: 0.82, weight: 2 });
+        const popup = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = point.title || point.reference || "Election field record";
+        const detail = document.createElement("p");
+        detail.textContent = [point.record_type, point.reference, point.state_code, point.lga_code, point.ward_code, point.polling_unit_code].filter(Boolean).join(" · ");
+        popup.append(title, detail);
+        marker.bindPopup(popup);
+        state.situationMarkers.push({ marker, point });
+      });
+      renderSituationMarkers();
+    }
+
     populateLGAs(state.reports);
     applyFilters();
+    removeAdminBoundaries();
+    state.map?.setView([9.082, 8.6753], 6);
   });
 
   $("stateFilter").addEventListener("change", async () => {
+    $("lgaFilter").value = "";
     await populateLGAs(state.reports);
     applyFilters();
+    await loadAdminBoundaries();
+  });
+
+  $("lgaFilter").addEventListener("change", () => {
+    applyFilters();
+    loadAdminBoundaries();
   });
 
   $("refreshMap").addEventListener("click", async () => {
