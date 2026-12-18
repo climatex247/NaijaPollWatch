@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'npw-shell-v1';
+const CACHE_NAME = 'npw-shell-v3';
 
 const APP_FILES = [
     '/',
@@ -12,6 +12,7 @@ const APP_FILES = [
     '/assets/js/npw-gps.js',
     '/assets/js/npw-i18n.js',
     '/assets/js/npw-offline.js',
+    '/assets/js/npw-incident-offline.js',
     '/assets/js/i18n/en.js'
 ];
 

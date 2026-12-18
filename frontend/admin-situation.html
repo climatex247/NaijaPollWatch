@@ -1916,5 +1916,168 @@ setInterval(() => {
 })();
 </script>
 
+
+<section class="panel" id="incidentReferralControl" style="margin-top:22px;">
+  <h2>Incident Referral & Acknowledgement Register</h2>
+  <p class="muted">Record referrals made by authorised staff and track acknowledgement. Saving a record does not send a message or call an external organisation.</p>
+  <div class="filters">
+    <input id="referralIncidentReference" maxlength="40" placeholder="Incident reference (e.g. NPW-...)">
+    <button type="button" id="loadReferralIncident">Load incident</button>
+  </div>
+  <div id="referralIncidentSummary" class="muted" role="status">Load an incident before recording a referral.</div>
+  <form id="incidentReferralForm" style="display:grid;gap:10px;max-width:760px;">
+    <label>Receiving organisation<input id="referralOrganisation" maxlength="180" required placeholder="Organisation or emergency service"></label>
+    <label>Contact person (optional)<input id="referralContactName" maxlength="160"></label>
+    <label>Contact details (optional)<input id="referralContactDetails" maxlength="240" placeholder="Phone or email used"></label>
+    <label>How was the organisation contacted?
+      <select id="referralContactMethod" required>
+        <option value="">Select contact method</option><option value="phone">Phone</option><option value="sms">SMS</option><option value="email">Email</option><option value="in_person">In person</option><option value="other">Other</option>
+      </select>
+    </label>
+    <label>Reason and information shared<textarea id="referralReason" rows="3" maxlength="2000" required></textarea></label>
+    <button type="submit">Record referral made</button>
+  </form>
+  <p id="referralControlMessage" role="status" aria-live="polite" class="muted"></p>
+  <h3>Recent referrals</h3>
+  <div class="table-wrap">
+    <table><thead><tr><th>Incident</th><th>Receiving organisation</th><th>Contact method</th><th>Status</th><th>Referred</th><th>Update</th></tr></thead>
+    <tbody id="incidentReferralRows"><tr><td colspan="6">Loading referrals...</td></tr></tbody></table>
+  </div>
+</section>
+<script>
+(() => {
+  'use strict';
+  const el = id => document.getElementById(id);
+  let loadedIncident = null;
+  let referrals = [];
+
+  async function authToken() {
+    try {
+      if (window.NPW_AUTH_READY && typeof window.NPW_AUTH_READY.then === 'function') await window.NPW_AUTH_READY;
+      if (typeof window.NPW_GET_JWT === 'function') {
+        const value = await window.NPW_GET_JWT();
+        if (value) return value;
+      }
+      if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+        const value = await window.NPW_AUTH.getJWTToken();
+        if (value) return value;
+      }
+    } catch (_) {}
+    return sessionStorage.getItem('npw_token') || sessionStorage.getItem('accessToken') ||
+      localStorage.getItem('npw_token') || localStorage.getItem('accessToken') ||
+      localStorage.getItem('authToken') || localStorage.getItem('token') || '';
+  }
+
+  async function api(path, options = {}) {
+    const token = await authToken();
+    const response = await fetch('/api/admin/election-situation' + path, {
+      method: options.method || 'GET',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {})
+      },
+      ...(options.body ? { body: JSON.stringify(options.body) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) throw new Error(data.message || 'Request failed (' + response.status + ')');
+    return data;
+  }
+
+  function setMessage(message, isError = false) {
+    el('referralControlMessage').textContent = message;
+    el('referralControlMessage').style.color = isError ? '#b42318' : '#245b40';
+  }
+
+  function cell(row, value) {
+    const td = document.createElement('td');
+    td.textContent = value === null || value === undefined || value === '' ? '—' : String(value);
+    row.appendChild(td);
+    return td;
+  }
+
+  async function loadIncident() {
+    const reference = el('referralIncidentReference').value.trim();
+    if (!reference) throw new Error('Enter an incident reference.');
+    const data = await api('/critical?limit=100');
+    loadedIncident = (data.incidents || []).find(x => x.incident_reference === reference);
+    if (!loadedIncident) {
+      const detailToken = await authToken();
+      const response = await fetch('/api/incidents/' + encodeURIComponent(reference), {
+        headers: detailToken ? { Authorization: 'Bearer ' + detailToken } : {}
+      });
+      const detail = await response.json().catch(() => ({}));
+      if (!response.ok || !detail.success) throw new Error(detail.message || 'Incident not found or not accessible.');
+      loadedIncident = detail.incident;
+    }
+    el('referralIncidentSummary').textContent =
+      loadedIncident.incident_reference + ' · ' + loadedIncident.severity + ' · ' +
+      [loadedIncident.state_code, loadedIncident.lga_code, loadedIncident.ward_code, loadedIncident.polling_unit_code].filter(Boolean).join(' / ');
+  }
+
+  async function loadReferrals() {
+    const data = await api('/referrals?limit=100');
+    referrals = data.referrals || [];
+    const target = el('incidentReferralRows');
+    target.replaceChildren();
+    if (!referrals.length) {
+      const tr = document.createElement('tr'); cell(tr, 'No referrals recorded yet.');
+      target.appendChild(tr); return;
+    }
+    referrals.forEach(item => {
+      const tr = document.createElement('tr');
+      cell(tr, item.incident_reference);
+      cell(tr, item.receiving_organisation);
+      cell(tr, item.contact_method);
+      cell(tr, item.referral_status);
+      cell(tr, item.referred_at ? new Date(item.referred_at).toLocaleString() : '');
+      const action = document.createElement('td');
+      const select = document.createElement('select');
+      ['initiated','contacted','acknowledged','action_reported','closed','unsuccessful'].forEach(value => {
+        const option = document.createElement('option'); option.value = value; option.textContent = value; select.appendChild(option);
+      });
+      select.value = item.referral_status;
+      const note = document.createElement('input'); note.placeholder = 'Outcome / acknowledgement note'; note.maxLength = 2000;
+      const external = document.createElement('input'); external.placeholder = 'External reference (optional)'; external.maxLength = 120;
+      const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Update';
+      save.addEventListener('click', async () => {
+        try {
+          await api('/referrals/' + item.id + '/status', { method: 'PATCH', body: { status: select.value, note: note.value, externalReference: external.value } });
+          setMessage('Referral status updated.'); await loadReferrals();
+        } catch (error) { setMessage(error.message, true); }
+      });
+      action.append(select, note, external, save); tr.appendChild(action); target.appendChild(tr);
+    });
+  }
+
+  el('loadReferralIncident').addEventListener('click', async () => {
+    try { await loadIncident(); setMessage('Incident loaded.'); }
+    catch (error) { setMessage(error.message, true); }
+  });
+
+  el('incidentReferralForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!loadedIncident) { setMessage('Load an incident first.', true); return; }
+    const button = event.submitter;
+    if (button) button.disabled = true;
+    try {
+      const body = {
+        organisation: el('referralOrganisation').value.trim(),
+        contactName: el('referralContactName').value.trim(),
+        contactDetails: el('referralContactDetails').value.trim(),
+        contactMethod: el('referralContactMethod').value,
+        reason: el('referralReason').value.trim()
+      };
+      const data = await api('/incidents/' + encodeURIComponent(loadedIncident.incident_reference) + '/referrals', { method: 'POST', body });
+      setMessage(data.message || 'Referral record saved. External notification was not sent.');
+      el('incidentReferralForm').reset(); await loadReferrals();
+    } catch (error) { setMessage(error.message, true); }
+    finally { if (button) button.disabled = false; }
+  });
+
+  loadReferrals().catch(error => setMessage(error.message, true));
+})();
+</script>
+
 </body>
 </html>

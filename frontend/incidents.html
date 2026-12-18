@@ -176,6 +176,8 @@ function setIncidentLocation(lat, lng, source) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
     latitude = lat;
     longitude = lng;
+    window.NPW_INCIDENT_LATITUDE = lat;
+    window.NPW_INCIDENT_LONGITUDE = lng;
     if (!initGpsMap()) return;
     if (!incidentMarker) {
         incidentMarker = L.marker([lat, lng], {draggable:true}).addTo(incidentMap);
@@ -188,6 +190,15 @@ function setIncidentLocation(lat, lng, source) {
     incidentMap.setView([lat, lng], Math.max(incidentMap.getZoom(), 14));
     $('gpsStatus').textContent = (source === 'gps' ? 'GPS location captured' : 'Incident location selected on map') + ': ' + lat.toFixed(6) + ', ' + lng.toFixed(6);
 }
+
+window.NPW_CLEAR_INCIDENT_LOCATION = function () {
+    latitude = null;
+    longitude = null;
+    window.NPW_INCIDENT_LATITUDE = null;
+    window.NPW_INCIDENT_LONGITUDE = null;
+    clearGpsMap();
+    if ($('gpsStatus')) $('gpsStatus').textContent = t('gps_not_captured');
+};
 
 function clearGpsMap() {
     if (incidentMarker && incidentMap) {
@@ -537,5 +548,25 @@ loadStates();
 
 })();
 </script>
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then(function (registration) {
+        console.info('Naija Poll Watch offline shell registered:', registration.scope);
+      })
+      .catch(function (error) {
+        console.error('Offline shell registration failed:', error);
+        var status = document.getElementById('message');
+        if (status) {
+          status.textContent = 'Offline page caching could not be enabled on this browser. Keep this page open until the report is submitted.';
+          status.className = 'error';
+          status.style.display = 'block';
+        }
+      });
+  });
+}
+</script>
+ <script src="/assets/js/npw-incident-offline.js"></script>
 </body>
 </html>
