@@ -113,8 +113,11 @@ module.exports = function registerIncidentEvidenceRoutes(app, { pool, authentica
       const items = result.rows[0] && Array.isArray(result.rows[0].evidence) ? result.rows[0].evidence : [];
       const evidence = Number.isInteger(index) && index >= 0 ? items[index] : null;
       if (!evidence || !evidence.objectKey) return res.status(404).json({ success: false, message: 'Evidence photograph not found.' });
-      const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: evidence.objectKey }), { expiresIn: 300 });
-      return res.redirect(302, url);
+      const object = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: evidence.objectKey }));
+      const bytes = await object.Body.transformToByteArray();
+      res.set('Cache-Control', 'private, no-store');
+      res.type(evidence.mimeType || 'application/octet-stream');
+      return res.send(Buffer.from(bytes));
     } catch (error) {
       console.error('Incident evidence retrieval failed:', error.message);
       return res.status(500).json({ success: false, message: 'Could not retrieve the evidence photograph.' });
