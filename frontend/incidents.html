@@ -544,7 +544,8 @@ document.addEventListener('npw:languageChanged', () => {
 
 $('loadReports').addEventListener('click', loadMyReports);
 initGpsMap();
-loadStates();
+// Load geography after the offline script has installed its fetch/cache layer.
+document.addEventListener('DOMContentLoaded', loadStates, { once: true });
 
 })();
 </script>
