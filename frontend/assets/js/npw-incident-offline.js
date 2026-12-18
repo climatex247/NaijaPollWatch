@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const DB = 'NPWIncidentOutbox';
-  const VERSION = 1;
+  const VERSION = 2;
   const STORE = 'reports';
   let dbPromise;
 
@@ -190,10 +190,11 @@
     return originalFetch(input, init);
   };
 
-  async function saveAndSend(payload) {
+  async function saveAndSend(payload, evidenceFiles) {
     const record = {
       clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
+      evidenceFiles: (evidenceFiles || []).map(file => ({ uploadId: crypto.randomUUID(), filename: file.name, type: file.type, blob: file, uploaded: false })),
       status: 'pending',
       createdAt: new Date().toISOString(),
       lastError: null,
@@ -238,14 +239,51 @@
       } else {
         record.status = 'sent';
         record.lastError = null;
-        record.serverReference = data.incident && data.incident.incident_reference || null;
-        record.receivedAt = new Date().toISOString();
+        record.serverReference = data.incident && data.incident.incident_reference || record.serverReference || null;
+        record.receivedAt = record.receivedAt || new Date().toISOString();
+        await putReport(record);
+        await syncEvidence(record, jwt);
       }
     } catch (error) {
       record.status = 'pending';
       record.lastError = 'No server connection. Will retry.';
     }
     await putReport(record);
+  }
+
+  async function syncEvidence(record, jwt) {
+    const files = record.evidenceFiles || [];
+    if (!record.serverReference || !files.length) return;
+    for (const file of files) {
+      if (file.uploaded || !file.blob) continue;
+      try {
+        const body = new FormData();
+        body.append('photo', file.blob, file.filename || 'evidence');
+        body.append('description', 'Member-submitted incident evidence');
+        const response = await originalFetch('/api/incidents/' + encodeURIComponent(record.serverReference) + '/evidence', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + jwt, 'X-NPW-Evidence-ID': file.uploadId },
+          body
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success === false) {
+          record.lastError = 'Evidence upload pending: ' + (result.message || response.status);
+          await putReport(record);
+          return;
+        }
+        file.uploaded = true;
+        file.uploadedAt = new Date().toISOString();
+        await putReport(record);
+      } catch (_) {
+        record.lastError = 'Report received; evidence photo remains queued until connection returns.';
+        await putReport(record);
+        return;
+      }
+    }
+    if (files.length && files.every(file => file.uploaded)) {
+      record.lastError = null;
+      await putReport(record);
+    }
   }
 
   async function syncQueue() {
@@ -299,10 +337,14 @@
       button.disabled = true;
       try {
         const payload = formPayload();
+        const evidenceInput = document.getElementById('incidentEvidence');
+        const evidenceFiles = evidenceInput ? Array.from(evidenceInput.files || []) : [];
+        if (evidenceFiles.length > 5) throw new Error('Choose no more than five evidence photographs.');
+        if (evidenceFiles.some(file => !['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) throw new Error('Each evidence photograph must be JPG, PNG or WebP and no larger than 5 MB.');
         if (!payload.incidentType || !payload.title || !payload.description) {
           throw new Error('Complete the incident category, title and details.');
         }
-        await saveAndSend(payload);
+        await saveAndSend(payload, evidenceFiles);
         form.reset();
         if (typeof window.NPW_CLEAR_INCIDENT_LOCATION === 'function') window.NPW_CLEAR_INCIDENT_LOCATION();
         window.NPW_INCIDENT_LATITUDE = null;
