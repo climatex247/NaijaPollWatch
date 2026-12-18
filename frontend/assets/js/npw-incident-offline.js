@@ -115,7 +115,7 @@
         title.textContent = report.payload.title || 'Election incident';
         const detail = document.createElement('span');
         detail.textContent = ' — ' + (
-          report.status === 'sent' ? 'Received by server' :
+          report.status === 'sent' ? ((report.evidenceFiles || []).some(f => !f.uploaded) ? 'Report received; evidence photos still syncing' : 'Received by server') :
           report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
           'Pending upload' + (report.lastError ? ': ' + report.lastError : '')
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
@@ -210,7 +210,8 @@
     await syncOne(record);
     await renderQueue();
     if (record.status === 'sent') {
-      message('Report received by the Naija Poll Watch server. Reference: ' + (record.serverReference || 'check My Reports'), 'success');
+      const waitingEvidence = (record.evidenceFiles || []).filter(file => !file.uploaded).length;
+      message('Report received by the Naija Poll Watch server. Reference: ' + (record.serverReference || 'check My Reports') + (waitingEvidence ? '. ' + waitingEvidence + ' evidence photo(s) still awaiting upload.' : ''), waitingEvidence ? 'info' : 'success');
     } else {
       message('Report saved on this phone but not yet received by the command centre. ' + (record.lastError || 'It will retry when a connection is available.'), 'info');
     }
@@ -303,7 +304,8 @@
     const pending = latest.filter(r => r.status === 'pending').length;
     const attention = latest.filter(r => r.status === 'attention').length;
     const sent = latest.filter(r => r.status === 'sent').length;
-    message(sent + ' report(s) confirmed received by server; ' + pending + ' still pending; ' + attention + ' need attention.', pending || attention ? 'info' : 'success');
+    const evidencePending = latest.reduce((count, report) => count + (report.evidenceFiles || []).filter(file => !file.uploaded).length, 0);
+    message(sent + ' report(s) confirmed received by server; ' + pending + ' reports pending; ' + attention + ' need attention; ' + evidencePending + ' evidence photo(s) awaiting upload.', pending || attention || evidencePending ? 'info' : 'success');
   }
 
   function formPayload() {
