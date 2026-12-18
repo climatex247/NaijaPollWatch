@@ -293,8 +293,10 @@
     }
     message('Checking saved reports and attempting upload…', 'info');
     const reports = await allReports();
+    const jwt = await token();
     for (const report of reports) {
       if (report.status === 'pending') await syncOne(report);
+      else if (report.status === 'sent' && jwt) await syncEvidence(report, jwt);
     }
     await renderQueue();
     const latest = await allReports();
