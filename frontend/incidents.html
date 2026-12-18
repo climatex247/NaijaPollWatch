@@ -415,6 +415,8 @@ $('gpsButton').addEventListener('click', async () => {
     } catch (error) {
         latitude = null;
         longitude = null;
+        window.NPW_INCIDENT_LATITUDE = null;
+        window.NPW_INCIDENT_LONGITUDE = null;
         $('gpsStatus').textContent =
             t('gps_failed', {error: error.message});
     } finally {
