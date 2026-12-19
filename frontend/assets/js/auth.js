@@ -3,7 +3,7 @@
 
   // Shared by the registration flow in this closure. The member location
   // selector below has its own closure, so its helper is not visible here.
-  async function fetchGeo(url, options = {}) {
+  async function fetchWithRetry(url, options = {}, failureMessage) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         return await fetch(new URL(url, location.origin), {
@@ -13,11 +13,19 @@
         });
       } catch (error) {
         if (attempt === 2) {
-          throw new Error('The polling-unit directory is temporarily unreachable. Check your connection and try again.');
+          throw new Error(failureMessage);
         }
         await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
       }
     }
+  }
+
+  function fetchGeo(url, options = {}) {
+    return fetchWithRetry(
+      url,
+      options,
+      'The polling-unit directory is temporarily unreachable. Check your connection and try again.'
+    );
   }
 
   function showMessage(element, message, type = 'error') {
@@ -124,12 +132,15 @@
         // server-side verified administrator allowlisting can be evaluated.
         // Ordinary members are still required to provide a valid code by the API.
         if (pendingProfile.referralCode) {
-          const referralResponse = await fetch('/api/referrals/validate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            cache: 'no-store',
-            body: JSON.stringify({ referralCode: pendingProfile.referralCode })
-          });
+          const referralResponse = await fetchWithRetry(
+            '/api/referrals/validate',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ referralCode: pendingProfile.referralCode })
+            },
+            'The invitation verification service is temporarily unreachable. Check your connection and try again.'
+          );
 
           let referralResult;
           try {
