@@ -78,7 +78,7 @@ module.exports = function registerIncidentEvidenceRoutes(app, { pool, authentica
       }));
       const evidence = {
         uploadId: uploadId || crypto.randomUUID(),
-        filename: String(req.file.originalname || 'evidence').slice(0, 180).replace(/[\\r\\n]/g, ''),
+        filename: String(req.file.originalname || 'evidence').slice(0, 180).replace(/[\r\n]/g, ''),
         mimeType: image.mimeType,
         objectKey,
         description: String(req.body.description || '').trim().slice(0, 300),
