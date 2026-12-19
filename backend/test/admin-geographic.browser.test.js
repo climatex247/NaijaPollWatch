@@ -62,7 +62,7 @@ test('admin geographic map follows the selected report state and polling-unit st
   );
 
   const pollingRequests = [];
-  await context.addInitScript(requests => { window.pollingRequests = requests; }, []);
+  let page;
   await context.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
@@ -72,8 +72,9 @@ test('admin geographic map follows the selected report state and polling-unit st
     } else if (pathname === '/api/geo/lgas') {
       body.lgas = [{code:'IKE',name:'Ikeja'}];
     } else if (pathname === '/api/geo/polling-units-map') {
-      pollingRequests.push(url.searchParams.get('stateId'));
       const stateId = url.searchParams.get('stateId');
+      pollingRequests.push(stateId);
+      if (page) await page.evaluate(id => { window.pollingRequests = window.pollingRequests || []; window.pollingRequests.push(id); }, stateId);
       body.state = stateId === 'AB' ? 'Abia' : 'Lagos';
       body.total = 1; body.mapped = 1; body.unmapped = 0;
       body.pollingUnits = [{id:stateId + '-PU1',code:stateId + '-PU1',name:'Test polling unit',lga:'Test LGA',ward:'Test Ward',latitude:stateId === 'AB' ? 5.1 : 6.5,longitude:stateId === 'AB' ? 7.3 : 3.4,coordinateSource:'Browser fixture',coordinateStatus:'test'}];
@@ -87,7 +88,7 @@ test('admin geographic map follows the selected report state and polling-unit st
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
   });
 
-  const page = await context.newPage();
+  page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin + '/admin/geographic/');
@@ -102,7 +103,7 @@ test('admin geographic map follows the selected report state and polling-unit st
 
   await page.selectOption('#puState','AB');
   await page.waitForFunction(() => document.querySelector('#stateFilter').value === 'Abia');
-  await page.waitForFunction(() => pollingRequests.includes('AB'));
+  await page.waitForFunction(() => window.pollingRequests?.includes('AB'));
   assert.equal(await page.locator('#stateFilter').inputValue(),'Abia');
 
   await page.locator('#refreshMap').click();
