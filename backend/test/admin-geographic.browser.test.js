@@ -62,6 +62,7 @@ test('admin geographic map follows the selected report state and polling-unit st
   );
 
   const pollingRequests = [];
+  await context.addInitScript(requests => { window.pollingRequests = requests; }, []);
   await context.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     const pathname = url.pathname;
