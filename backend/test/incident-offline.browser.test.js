@@ -106,12 +106,17 @@ test('offline incident photo remains queued after failed upload and syncs after 
       const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
       request.onsuccess = () => resolve(request.result);
     });
-    return records.length === 1 && records[0].status === 'sent' && records[0].evidenceFiles?.[0]?.blob instanceof Blob && !records[0].evidenceFiles[0].uploaded;
+    return records.length === 1 && records[0].status === 'sent' && records[0].evidenceFiles?.[0]?.blob instanceof Blob && !records[0].evidenceFiles[0].uploaded && (records[0].lastError || '').startsWith('Evidence upload pending:');
+  });
+  await page.waitForFunction(() => {
+    const message = document.getElementById('npwOfflineMessage');
+    return message && message.textContent.includes('1 evidence photo(s) awaiting upload.');
   });
   assert.equal(reportPosts, 1);
   assert.equal(evidenceAttempts, 1);
 
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  // Trigger a deliberate second sync only after the first queue pass has settled.
+  await page.locator('#npwSyncNow').click();
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
       const request = indexedDB.open('NPWIncidentOutbox', 2);
