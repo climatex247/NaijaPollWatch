@@ -1,5 +1,5 @@
 (() => {
-  const auth = window.NPW_AUTH;
+  let auth = window.NPW_AUTH;
 
   // Shared by the registration flow in this closure. The member location
   // selector below has its own closure, so its helper is not visible here.
@@ -32,6 +32,12 @@
 
   async function runForm(form, button, action) {
     const message = document.getElementById('formMessage');
+
+    // The auth bridge loads its SDK asynchronously. Wait for it here so
+    // registration/login cannot race the module import and capture undefined.
+    if (!auth && window.NPW_AUTH_READY) {
+      auth = await window.NPW_AUTH_READY;
+    }
 
     if (!auth) {
       showMessage(message, 'Authentication service is not available. Refresh the page.');
