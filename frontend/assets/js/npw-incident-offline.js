@@ -6,6 +6,7 @@
   let dbPromise;
   let evidenceRetryTimer = null;
   let evidenceRetryAttempt = 0;
+  let syncInProgress = false;
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -311,20 +312,28 @@
       message('This phone is offline. Reports remain safely queued on this device.', 'info');
       return;
     }
-    message('Checking saved reports and attempting upload…', 'info');
-    const reports = await allReports();
-    const jwt = await token();
-    for (const report of reports) {
-      if (report.status === 'pending') await syncOne(report);
-      else if (report.status === 'sent' && jwt) await syncEvidence(report, jwt);
+    // The online event, page visibility, auth-ready event and manual button can
+    // all fire together. Serialize queue processing to prevent duplicate POSTs.
+    if (syncInProgress) return;
+    syncInProgress = true;
+    try {
+      message('Checking saved reports and attempting upload…', 'info');
+      const reports = await allReports();
+      const jwt = await token();
+      for (const report of reports) {
+        if (report.status === 'pending') await syncOne(report);
+        else if (report.status === 'sent' && jwt) await syncEvidence(report, jwt);
+      }
+      await renderQueue();
+      const latest = await allReports();
+      const pending = latest.filter(r => r.status === 'pending').length;
+      const attention = latest.filter(r => r.status === 'attention').length;
+      const sent = latest.filter(r => r.status === 'sent').length;
+      const evidencePending = latest.reduce((count, report) => count + (report.evidenceFiles || []).filter(file => !file.uploaded).length, 0);
+      message(sent + ' report(s) confirmed received by server; ' + pending + ' reports pending; ' + attention + ' need attention; ' + evidencePending + ' evidence photo(s) awaiting upload.', pending || attention || evidencePending ? 'info' : 'success');
+    } finally {
+      syncInProgress = false;
     }
-    await renderQueue();
-    const latest = await allReports();
-    const pending = latest.filter(r => r.status === 'pending').length;
-    const attention = latest.filter(r => r.status === 'attention').length;
-    const sent = latest.filter(r => r.status === 'sent').length;
-    const evidencePending = latest.reduce((count, report) => count + (report.evidenceFiles || []).filter(file => !file.uploaded).length, 0);
-    message(sent + ' report(s) confirmed received by server; ' + pending + ' reports pending; ' + attention + ' need attention; ' + evidencePending + ' evidence photo(s) awaiting upload.', pending || attention || evidencePending ? 'info' : 'success');
   }
 
   function formPayload() {
