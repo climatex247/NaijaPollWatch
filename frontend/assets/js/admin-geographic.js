@@ -162,10 +162,16 @@
     const select = $("stateFilter");
     const current = select.value;
 
-    const states = [...new Set([
-      ...state.states.map(item => item.name),
-      ...reports.map(report => report.state).filter(Boolean)
-    ])].sort();
+    const names = new Map();
+    state.states.forEach(item => {
+      if (item.name) names.set(normalizeArea(item.name), item.name);
+    });
+    reports.forEach(report => {
+      if (report.state && !names.has(normalizeArea(report.state))) {
+        names.set(normalizeArea(report.state), report.state);
+      }
+    });
+    const states = [...names.values()].sort();
 
     select.replaceChildren();
 
@@ -181,7 +187,37 @@
       select.appendChild(option);
     });
 
-    select.value = states.includes(current) ? current : "";
+    const retained = states.find(name => normalizeArea(name) === normalizeArea(current));
+    select.value = retained || "";
+  }
+
+  function stateForName(name) {
+    const normalized = normalizeArea(name);
+    return state.states.find(item => normalizeArea(item.name) === normalized) || null;
+  }
+
+  function clearPollingUnitLayer(message) {
+    state.pollingUnitRequest++;
+    if (state.pollingUnitLayer && state.map) state.map.removeLayer(state.pollingUnitLayer);
+    if (state.roadRouteLayer && state.map) state.map.removeLayer(state.roadRouteLayer);
+    state.pollingUnitLayer = null;
+    state.roadRouteLayer = null;
+    state.pollingUnits = [];
+    state.unitMarkers = [];
+    if (message) $("puNotice").textContent = message;
+  }
+
+  async function syncPollingMapToReportState() {
+    const selectedName = $("stateFilter").value;
+    const selected = selectedName ? stateForName(selectedName) : null;
+    $("puState").value = selected ? String(selected.code) : "";
+    if (selected) {
+      await loadPollingUnits();
+    } else {
+      clearPollingUnitLayer(selectedName
+        ? "No official state-code match for this report filter. Select the polling-unit state directly to load its register."
+        : "All-state report view. Select a state to load its polling-unit register.");
+    }
   }
 
   let lgaDirectoryRequest = 0;
@@ -509,6 +545,8 @@
   async function loadINECStates() {
     const select = $("puState");
     if (!select) return;
+    const previousStateCode = select.value;
+    const previousReportState = $("stateFilter").value;
     select.replaceChildren(new Option("Choose a state to load polling units", ""));
     $("registerState").replaceChildren(new Option("Select state", ""));
     try {
@@ -528,6 +566,11 @@
       });
       populateStates(state.reports);
       populateLGAs(state.reports);
+      const retainedCode = state.states.some(item => String(item.code) === String(previousStateCode))
+        ? String(previousStateCode)
+        : (stateForName(previousReportState)?.code || "");
+      select.value = String(retainedCode);
+      if (select.value) await loadPollingUnits();
     } catch (error) {
       $("puNotice").textContent = error.message || "Could not load the state list.";
       $("registerNotice").textContent = error.message || "Could not load the electoral state list.";
@@ -893,6 +936,7 @@
     await populateLGAs(state.reports);
     applyFilters();
     await loadAdminBoundaries();
+    await syncPollingMapToReportState();
   });
 
   $("lgaFilter").addEventListener("change", () => {
@@ -907,17 +951,20 @@
   });
   $("worldView").addEventListener("click", () => state.map?.setView([20, 0], 2));
   $("nigeriaView").addEventListener("click", () => state.map?.setView([9.082, 8.6753], 6));
-  $("puState").addEventListener("change", loadPollingUnits);
+  $("puState").addEventListener("change", async () => {
+    const selected = state.states.find(item => String(item.code) === String($("puState").value));
+    $("stateFilter").value = selected ? selected.name : "";
+    $("lgaFilter").value = "";
+    await populateLGAs(state.reports);
+    applyFilters();
+    await loadAdminBoundaries();
+    if (selected) await loadPollingUnits();
+    else clearPollingUnitLayer("Choose a state to load polling units.");
+  });
   $("toggleReportGPS").addEventListener("click", toggleSituationGPS);
   $("clearPU").addEventListener("click", () => {
-    state.pollingUnitRequest++;
-    if (state.pollingUnitLayer) state.map.removeLayer(state.pollingUnitLayer);
-    if (state.roadRouteLayer) state.map.removeLayer(state.roadRouteLayer);
-    state.pollingUnitLayer = null;
-    state.roadRouteLayer = null;
-    state.pollingUnits = [];
+    clearPollingUnitLayer("Polling-unit layer cleared. The report-state filter remains unchanged.");
     $("puState").value = "";
-    $("puNotice").textContent = "Polling-unit layer cleared.";
   });
 
   if (!window.NPW_API) {
