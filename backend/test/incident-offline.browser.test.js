@@ -40,7 +40,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
     await new Promise(resolve => server.close(resolve));
   });
 
-  const context = await browser.newContext();
+  const context = await browser.newContext({ serviceWorkers:'block' });
   const origin = 'http://127.0.0.1:' + server.address().port;
   await context.route('**/api/**', async route => {
     const url = new URL(route.request().url());
