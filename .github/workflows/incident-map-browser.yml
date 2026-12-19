@@ -7,8 +7,6 @@ on:
       - 'frontend/admin-incidents.html'
       - 'frontend/admin/geographic/index.html'
       - 'frontend/assets/js/admin-geographic.js'
-      - 'frontend/admin/geographic/index.html'
-      - 'frontend/assets/js/admin-geographic.js'
       - 'backend/test/incident-map.browser.test.js'
       - '.github/workflows/incident-map-browser.yml'
   push:
@@ -16,6 +14,8 @@ on:
     paths:
       - 'frontend/incidents.html'
       - 'frontend/admin-incidents.html'
+      - 'frontend/admin/geographic/index.html'
+      - 'frontend/assets/js/admin-geographic.js'
       - 'backend/test/incident-map.browser.test.js'
       - '.github/workflows/incident-map-browser.yml'
 
