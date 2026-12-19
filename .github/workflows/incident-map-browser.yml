@@ -5,6 +5,10 @@ on:
     paths:
       - 'frontend/incidents.html'
       - 'frontend/admin-incidents.html'
+      - 'frontend/admin/geographic/index.html'
+      - 'frontend/assets/js/admin-geographic.js'
+      - 'frontend/admin/geographic/index.html'
+      - 'frontend/assets/js/admin-geographic.js'
       - 'backend/test/incident-map.browser.test.js'
       - '.github/workflows/incident-map-browser.yml'
   push:
@@ -31,4 +35,4 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run incident map browser tests
         working-directory: backend
-        run: node --test test/incident-map.browser.test.js
+        run: node --test test/incident-map.browser.test.js test/admin-geographic.browser.test.js
