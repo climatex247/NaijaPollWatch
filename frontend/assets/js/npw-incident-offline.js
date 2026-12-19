@@ -316,30 +316,9 @@
     }, true);
   }
 
-  // Mirror GPS coordinates from the existing page's location setter.
-  const gpsButton = document.getElementById('gpsButton');
-  if (gpsButton) {
-    gpsButton.addEventListener('click', () => {
-      setTimeout(() => {
-        const status = document.getElementById('gpsStatus');
-        if (!status) return;
-        const match = status.textContent.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
-        if (match) {
-          window.NPW_INCIDENT_LATITUDE = Number(match[1]);
-          window.NPW_INCIDENT_LONGITUDE = Number(match[2]);
-        }
-      }, 1000);
-    });
-  }
-  const map = document.getElementById('gpsMap');
-  if (map) map.addEventListener('click', () => setTimeout(() => {
-    const status = document.getElementById('gpsStatus');
-    const match = status && status.textContent.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
-    if (match) {
-      window.NPW_INCIDENT_LATITUDE = Number(match[1]);
-      window.NPW_INCIDENT_LONGITUDE = Number(match[2]);
-    }
-  }, 50));
+  // Coordinates are written directly by setIncidentLocation() on the incident page.
+  // Avoid parsing translated status text, which can retain stale or incorrect points.
+
 
   window.addEventListener('online', () => { setNetworkState(); syncQueue(); });
   window.addEventListener('npw-auth-ready', () => { if (navigator.onLine) syncQueue(); });
