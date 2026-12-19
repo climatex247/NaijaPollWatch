@@ -287,6 +287,8 @@
         }
         file.uploaded = true;
         file.uploadedAt = new Date().toISOString();
+        // The server has confirmed receipt; release the local Blob to conserve device storage.
+        file.blob = null;
         evidenceRetryAttempt = 0;
         await putReport(record);
       } catch (_) {
