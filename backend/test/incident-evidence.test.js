@@ -8,7 +8,7 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x01]);
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
 const WEBP = Buffer.from('RIFF0000WEBP', 'ascii');
 
-function harness({ evidence = [], owner = true, failPut = false } = {}) {
+function harness({ evidence = [], owner = true, admin = false, failPut = false } = {}) {
   const routes = { post: null, get: null };
   const storageCalls = [];
   const clientCalls = [];
@@ -17,7 +17,7 @@ function harness({ evidence = [], owner = true, failPut = false } = {}) {
       if (sql.includes('SELECT incident_reference, reporter_user_id')) {
         return owner ? { rowCount: 1, rows: [{ reporter_user_id: 'member-1' }] } : { rowCount: 1, rows: [{ reporter_user_id: 'someone-else' }] };
       }
-      if (sql.includes('SELECT 1 FROM admin_roles')) return { rowCount: 0, rows: [] };
+      if (sql.includes('SELECT 1 FROM admin_roles')) return admin ? { rowCount: 1, rows: [{ '?column?': 1 }] } : { rowCount: 0, rows: [] };
       if (sql.includes('SELECT evidence FROM election_incidents')) return { rowCount: 1, rows: [{ evidence }] };
       return { rowCount: 0, rows: [] };
     },
@@ -120,4 +120,25 @@ test('rolls back database work and deletes the object when storage upload fails'
   assert.equal(res.code, 500);
   assert.ok(h.clientCalls.includes('ROLLBACK'));
   assert.ok(h.storageCalls.includes('DeleteObjectCommand'));
+});
+
+test('allows an administrator to retrieve private evidence bytes', async () => {
+  const evidence = [{ uploadId: '123e4567-e89b-42d3-a456-426614174000', filename: 'photo.jpg', objectKey: 'incident-evidence/private.jpg', mimeType: 'image/jpeg' }];
+  const h = harness({ evidence, owner: false, admin: true });
+  const res = h.response();
+  await h.routes.get.handler({ params: { reference: 'NPW-INC-TEST', index: '0' } }, res);
+  assert.equal(res.code, 200);
+  assert.equal(res.headers['Cache-Control'], 'private, no-store');
+  assert.equal(res.headers.type, 'image/jpeg');
+  assert.ok(Buffer.isBuffer(res.body));
+  assert.ok(h.storageCalls.includes('GetObjectCommand'));
+});
+
+test('does not retrieve private evidence for a non-owner non-admin', async () => {
+  const evidence = [{ filename: 'photo.jpg', objectKey: 'incident-evidence/private.jpg', mimeType: 'image/jpeg' }];
+  const h = harness({ evidence, owner: false, admin: false });
+  const res = h.response();
+  await h.routes.get.handler({ params: { reference: 'NPW-INC-TEST', index: '0' } }, res);
+  assert.equal(res.code, 404);
+  assert.equal(h.storageCalls.length, 0);
 });
