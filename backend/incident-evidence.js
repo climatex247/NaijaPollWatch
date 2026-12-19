@@ -23,8 +23,8 @@ function inspectImage(buffer) {
   return null;
 }
 
-module.exports = function registerIncidentEvidenceRoutes(app, { pool, authenticate, getUserId }) {
-  const s3 = new S3Client({ forcePathStyle: true });
+module.exports = function registerIncidentEvidenceRoutes(app, { pool, authenticate, getUserId, s3Client }) {
+  const s3 = s3Client || new S3Client({ forcePathStyle: true });
 
   async function authorisedIncident(reference, userId) {
     const result = await pool.query(
@@ -130,3 +130,5 @@ module.exports = function registerIncidentEvidenceRoutes(app, { pool, authentica
     next();
   });
 };
+
+module.exports.inspectImage = inspectImage;
