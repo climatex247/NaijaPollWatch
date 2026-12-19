@@ -4,6 +4,8 @@
   const VERSION = 2;
   const STORE = 'reports';
   let dbPromise;
+  let evidenceRetryTimer = null;
+  let evidenceRetryAttempt = 0;
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -44,6 +46,16 @@
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
+  }
+
+  function scheduleEvidenceRetry() {
+    if (evidenceRetryTimer) return;
+    const delay = Math.min(5 * 60 * 1000, 15000 * (2 ** evidenceRetryAttempt));
+    evidenceRetryAttempt = Math.min(evidenceRetryAttempt + 1, 5);
+    evidenceRetryTimer = setTimeout(() => {
+      evidenceRetryTimer = null;
+      if (navigator.onLine) syncQueue();
+    }, delay);
   }
 
   async function token() {
@@ -270,20 +282,25 @@
         if (!response.ok || result.success === false) {
           record.lastError = 'Evidence upload pending: ' + (result.message || response.status);
           await putReport(record);
+          scheduleEvidenceRetry();
           return;
         }
         file.uploaded = true;
         file.uploadedAt = new Date().toISOString();
+        evidenceRetryAttempt = 0;
         await putReport(record);
       } catch (_) {
         record.lastError = 'Report received; evidence photo remains queued until connection returns.';
         await putReport(record);
+        scheduleEvidenceRetry();
         return;
       }
     }
     if (files.length && files.every(file => file.uploaded)) {
       record.lastError = null;
       await putReport(record);
+    } else {
+      scheduleEvidenceRetry();
     }
   }
 
@@ -388,6 +405,7 @@
   }, 50));
 
   window.addEventListener('online', () => { setNetworkState(); syncQueue(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) syncQueue(); });
   window.addEventListener('npw-auth-ready', () => { if (navigator.onLine) syncQueue(); });
   window.addEventListener('offline', setNetworkState);
   document.addEventListener('DOMContentLoaded', () => {
