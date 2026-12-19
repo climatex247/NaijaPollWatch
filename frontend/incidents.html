@@ -125,8 +125,10 @@ button:disabled{opacity:.55}
 </div>
 </div>
 
-<div class="notice">
-<span data-i18n="evidence_notice">Evidence files and photographs are not uploaded by this form yet. We will add secure evidence uploads as a separate feature.</span>
+<div class="field">
+<label for="incidentEvidence">Photographic evidence (optional, up to 5 images)</label>
+<input id="incidentEvidence" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+<p class="muted">JPG, PNG or WebP; maximum 5 MB each. Photos are saved with your offline report and uploaded after the report is received by the server. Do not put yourself in danger to collect evidence.</p>
 </div>
 
 <button type="submit" id="submitButton" data-i18n="submit_incident">Submit Incident Report</button>

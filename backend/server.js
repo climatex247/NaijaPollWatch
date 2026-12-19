@@ -344,6 +344,9 @@ const registerElectionObservationRoutes = require('./election-observations');
         requireAdmin
     });
 
+    const registerIncidentEvidenceRoutes = require('./incident-evidence');
+    registerIncidentEvidenceRoutes(app, { pool, authenticate, getUserId });
+
     const registerEducationRoutes = require('./education-centre');
     registerEducationRoutes(app, { pool, authenticate, getUserId });
     // Member coordinate evidence submissions and administrator review.

@@ -1,9 +1,12 @@
 (function () {
   'use strict';
   const DB = 'NPWIncidentOutbox';
-  const VERSION = 1;
+  const VERSION = 2;
   const STORE = 'reports';
   let dbPromise;
+  let evidenceRetryTimer = null;
+  let evidenceRetryAttempt = 0;
+  let syncInProgress = false;
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -44,6 +47,16 @@
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
+  }
+
+  function scheduleEvidenceRetry() {
+    if (evidenceRetryTimer) return;
+    const delay = Math.min(5 * 60 * 1000, 15000 * (2 ** evidenceRetryAttempt));
+    evidenceRetryAttempt = Math.min(evidenceRetryAttempt + 1, 5);
+    evidenceRetryTimer = setTimeout(() => {
+      evidenceRetryTimer = null;
+      if (navigator.onLine) syncQueue();
+    }, delay);
   }
 
   async function token() {
@@ -115,7 +128,7 @@
         title.textContent = report.payload.title || 'Election incident';
         const detail = document.createElement('span');
         detail.textContent = ' — ' + (
-          report.status === 'sent' ? 'Received by server' :
+          report.status === 'sent' ? ((report.evidenceFiles || []).some(f => !f.uploaded) ? 'Report received; evidence photos still syncing' : 'Received by server') :
           report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
           'Pending upload' + (report.lastError ? ': ' + report.lastError : '')
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
@@ -190,10 +203,11 @@
     return originalFetch(input, init);
   };
 
-  async function saveAndSend(payload) {
+  async function saveAndSend(payload, evidenceFiles) {
     const record = {
       clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
+      evidenceFiles: (evidenceFiles || []).map(file => ({ uploadId: crypto.randomUUID(), filename: file.name, type: file.type, blob: file, uploaded: false })),
       status: 'pending',
       createdAt: new Date().toISOString(),
       lastError: null,
@@ -209,7 +223,8 @@
     await syncOne(record);
     await renderQueue();
     if (record.status === 'sent') {
-      message('Report received by the Naija Poll Watch server. Reference: ' + (record.serverReference || 'check My Reports'), 'success');
+      const waitingEvidence = (record.evidenceFiles || []).filter(file => !file.uploaded).length;
+      message('Report received by the Naija Poll Watch server. Reference: ' + (record.serverReference || 'check My Reports') + (waitingEvidence ? '. ' + waitingEvidence + ' evidence photo(s) still awaiting upload.' : ''), waitingEvidence ? 'info' : 'success');
     } else {
       message('Report saved on this phone but not yet received by the command centre. ' + (record.lastError || 'It will retry when a connection is available.'), 'info');
     }
@@ -238,8 +253,10 @@
       } else {
         record.status = 'sent';
         record.lastError = null;
-        record.serverReference = data.incident && data.incident.incident_reference || null;
-        record.receivedAt = new Date().toISOString();
+        record.serverReference = data.incident && data.incident.incident_reference || record.serverReference || null;
+        record.receivedAt = record.receivedAt || new Date().toISOString();
+        await putReport(record);
+        await syncEvidence(record, jwt);
       }
     } catch (error) {
       record.status = 'pending';
@@ -248,22 +265,75 @@
     await putReport(record);
   }
 
+  async function syncEvidence(record, jwt) {
+    const files = record.evidenceFiles || [];
+    if (!record.serverReference || !files.length) return;
+    for (const file of files) {
+      if (file.uploaded || !file.blob) continue;
+      try {
+        const body = new FormData();
+        body.append('photo', file.blob, file.filename || 'evidence');
+        body.append('description', 'Member-submitted incident evidence');
+        const response = await originalFetch('/api/incidents/' + encodeURIComponent(record.serverReference) + '/evidence', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + jwt, 'X-NPW-Evidence-ID': file.uploadId },
+          body
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success === false) {
+          record.lastError = 'Evidence upload pending: ' + (result.message || response.status);
+          await putReport(record);
+          scheduleEvidenceRetry();
+          return;
+        }
+        file.uploaded = true;
+        file.uploadedAt = new Date().toISOString();
+        // The server has confirmed receipt; release the local Blob to conserve device storage.
+        file.blob = null;
+        evidenceRetryAttempt = 0;
+        await putReport(record);
+      } catch (_) {
+        record.lastError = 'Report received; evidence photo remains queued until connection returns.';
+        await putReport(record);
+        scheduleEvidenceRetry();
+        return;
+      }
+    }
+    if (files.length && files.every(file => file.uploaded)) {
+      record.lastError = null;
+      await putReport(record);
+    } else {
+      scheduleEvidenceRetry();
+    }
+  }
+
   async function syncQueue() {
     if (!navigator.onLine) {
       message('This phone is offline. Reports remain safely queued on this device.', 'info');
       return;
     }
-    message('Checking saved reports and attempting upload…', 'info');
-    const reports = await allReports();
-    for (const report of reports) {
-      if (report.status === 'pending') await syncOne(report);
+    // The online event, page visibility, auth-ready event and manual button can
+    // all fire together. Serialize queue processing to prevent duplicate POSTs.
+    if (syncInProgress) return;
+    syncInProgress = true;
+    try {
+      message('Checking saved reports and attempting upload…', 'info');
+      const reports = await allReports();
+      const jwt = await token();
+      for (const report of reports) {
+        if (report.status === 'pending') await syncOne(report);
+        else if (report.status === 'sent' && jwt) await syncEvidence(report, jwt);
+      }
+      await renderQueue();
+      const latest = await allReports();
+      const pending = latest.filter(r => r.status === 'pending').length;
+      const attention = latest.filter(r => r.status === 'attention').length;
+      const sent = latest.filter(r => r.status === 'sent').length;
+      const evidencePending = latest.reduce((count, report) => count + (report.evidenceFiles || []).filter(file => !file.uploaded).length, 0);
+      message(sent + ' report(s) confirmed received by server; ' + pending + ' reports pending; ' + attention + ' need attention; ' + evidencePending + ' evidence photo(s) awaiting upload.', pending || attention || evidencePending ? 'info' : 'success');
+    } finally {
+      syncInProgress = false;
     }
-    await renderQueue();
-    const latest = await allReports();
-    const pending = latest.filter(r => r.status === 'pending').length;
-    const attention = latest.filter(r => r.status === 'attention').length;
-    const sent = latest.filter(r => r.status === 'sent').length;
-    message(sent + ' report(s) confirmed received by server; ' + pending + ' still pending; ' + attention + ' need attention.', pending || attention ? 'info' : 'success');
   }
 
   function formPayload() {
@@ -299,10 +369,14 @@
       button.disabled = true;
       try {
         const payload = formPayload();
+        const evidenceInput = document.getElementById('incidentEvidence');
+        const evidenceFiles = evidenceInput ? Array.from(evidenceInput.files || []) : [];
+        if (evidenceFiles.length > 5) throw new Error('Choose no more than five evidence photographs.');
+        if (evidenceFiles.some(file => !['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) throw new Error('Each evidence photograph must be JPG, PNG or WebP and no larger than 5 MB.');
         if (!payload.incidentType || !payload.title || !payload.description) {
           throw new Error('Complete the incident category, title and details.');
         }
-        await saveAndSend(payload);
+        await saveAndSend(payload, evidenceFiles);
         form.reset();
         if (typeof window.NPW_CLEAR_INCIDENT_LOCATION === 'function') window.NPW_CLEAR_INCIDENT_LOCATION();
         window.NPW_INCIDENT_LATITUDE = null;
@@ -342,6 +416,7 @@
   }, 50));
 
   window.addEventListener('online', () => { setNetworkState(); syncQueue(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) syncQueue(); });
   window.addEventListener('npw-auth-ready', () => { if (navigator.onLine) syncQueue(); });
   window.addEventListener('offline', setNetworkState);
   document.addEventListener('DOMContentLoaded', () => {

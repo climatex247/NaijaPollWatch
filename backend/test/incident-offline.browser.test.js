@@ -1,0 +1,135 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..', '..', 'frontend');
+const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8' };
+
+test('offline incident photo remains queued after failed upload and syncs after reconnect', async t => {
+  let evidenceAttempts = 0;
+  let reportPosts = 0;
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/auth-client.js') {
+      res.writeHead(200, { 'content-type':'text/javascript' });
+      return res.end("window.NPW_AUTH_READY=Promise.resolve();window.NPW_AUTH={getJWTToken:async()=> 'offline-test-token'};");
+    }
+    if (pathname === '/assets/js/npw-gps.js' || pathname === '/assets/js/npw-i18n.js' || pathname === '/assets/js/i18n/en.js') {
+      res.writeHead(200, { 'content-type':'text/javascript' });
+      return res.end('');
+    }
+    const safePath = path.resolve(root, '.' + decodeURIComponent(pathname));
+    if (!safePath.startsWith(root + path.sep) && safePath !== root) {
+      res.writeHead(403); return res.end('Forbidden');
+    }
+    fs.readFile(safePath, (error, data) => {
+      if (error) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'content-type':mime[path.extname(safePath)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless:true });
+  t.after(async () => {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  });
+
+  const context = await browser.newContext({ serviceWorkers:'block' });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  await context.route('**/api/**', async route => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname === '/api/geo/states') {
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true,states:[]}) });
+    }
+    if (url.pathname === '/api/incidents/my-reports') {
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true,incidents:[]}) });
+    }
+    if (url.pathname === '/api/incidents' && method === 'POST') {
+      reportPosts++;
+      return route.fulfill({ status:201, contentType:'application/json', body:JSON.stringify({success:true,incident:{incident_reference:'NPW-OFFLINE-TEST'}}) });
+    }
+    if (url.pathname === '/api/incidents/NPW-OFFLINE-TEST/evidence' && method === 'POST') {
+      evidenceAttempts++;
+      if (evidenceAttempts === 1) {
+        return route.fulfill({ status:503, contentType:'application/json', body:JSON.stringify({success:false,message:'Temporary storage outage'}) });
+      }
+      return route.fulfill({ status:201, contentType:'application/json', body:JSON.stringify({success:true,message:'Evidence stored'}) });
+    }
+    return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true}) });
+  });
+
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.goto(origin + '/incidents.html');
+  await page.waitForSelector('#incidentForm');
+  await context.setOffline(true);
+  await page.selectOption('#incidentType', 'other');
+  await page.fill('#title', 'Offline evidence test');
+  await page.fill('#description', 'Testing safe offline evidence queue.');
+  await page.fill('#occurredAt', '2026-12-19T08:30');
+  await page.locator('#incidentEvidence').setInputFiles({
+    name:'field.jpg',
+    mimeType:'image/jpeg',
+    buffer:Buffer.from([0xff,0xd8,0xff,0x00,0x01])
+  });
+  await page.locator('#submitButton').click();
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return records.length === 1 && records[0].evidenceFiles?.[0]?.blob instanceof Blob;
+  });
+
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(async () => {
+    const db = await new Promise(resolve => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const records = await new Promise(resolve => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+    });
+    return records.length === 1 && records[0].status === 'sent' && records[0].evidenceFiles?.[0]?.blob instanceof Blob && !records[0].evidenceFiles[0].uploaded && (records[0].lastError || '').startsWith('Evidence upload pending:');
+  });
+  await page.waitForFunction(() => {
+    const message = document.getElementById('npwOfflineMessage');
+    return message && message.textContent.includes('1 evidence photo(s) awaiting upload.');
+  });
+  assert.equal(reportPosts, 1);
+  assert.equal(evidenceAttempts, 1);
+
+  // Trigger a deliberate second sync only after the first queue pass has settled.
+  await page.locator('#npwSyncNow').click();
+  await page.waitForFunction(async () => {
+    const db = await new Promise(resolve => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const records = await new Promise(resolve => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+    });
+    return records.length === 1 && records[0].evidenceFiles?.[0]?.uploaded === true && records[0].evidenceFiles[0].blob === null;
+  });
+  assert.equal(reportPosts, 1, 'the report itself must not be duplicated on evidence retry');
+  assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once');
+  assert.deepEqual(pageErrors, []);
+  await context.close();
+});
