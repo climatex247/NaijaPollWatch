@@ -25,7 +25,8 @@ test('admin geographic map follows the selected report state and polling-unit st
       res.writeHead(200, { 'content-type':'text/javascript' });
       return res.end('');
     }
-    const safePath = path.resolve(root, '.' + pathname);
+    const requestPath = pathname.endsWith('/') ? pathname + 'index.html' : pathname;
+    const safePath = path.resolve(root, '.' + requestPath);
     if (!safePath.startsWith(root + path.sep) && safePath !== root) {
       res.writeHead(403); return res.end('Forbidden');
     }
