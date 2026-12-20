@@ -11,7 +11,7 @@
             }
 
             const neonAuth = sdk.createInternalNeonAuth(
-                'https://ep-lingering-sun-bcrshuk3.neonauth.c-16.us-east-1.aws.neon.tech/neondb/auth'
+                'https://ep-quiet-dawn-beg2jee2.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth'
             );
 
             if (!neonAuth || !neonAuth.adapter || typeof neonAuth.getJWTToken !== 'function') {
