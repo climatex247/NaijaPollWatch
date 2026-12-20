@@ -73,10 +73,11 @@
     const body = element('p', 'community-post-body', post.body || post.content || '');
 
     const actions = element('div', 'community-actions');
+    const alreadyLiked = Boolean(post.liked_by_me ?? post.liked ?? false);
     const likeButton = element(
       'button',
       'community-button community-secondary',
-      `Like (${Number(post.likes ?? post.like_count ?? 0)})`
+      `${alreadyLiked ? 'Unlike' : 'Like'} (${Number(post.likes ?? post.like_count ?? 0)})`
     );
     likeButton.type = 'button';
     likeButton.addEventListener('click', () => toggleLike(id, likeButton));
