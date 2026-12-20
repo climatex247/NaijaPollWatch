@@ -66,10 +66,9 @@
         .then((result) => {
           const records = Array.isArray(result)
             ? result
-            : result.activity || result.records || [];
+            : result.activities || result.activity || result.records || [];
           display('reportCount', records.filter(
-            (item) => item.activity_type === 'election_report' ||
-                      item.type === 'election_report'
+            (item) => String(item.activity_type || item.record_type || item.type || '').startsWith('election_report')
           ).length);
         }),
 
