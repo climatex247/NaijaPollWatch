@@ -349,6 +349,10 @@ const registerElectionObservationRoutes = require('./election-observations');
 
     const registerEducationRoutes = require('./education-centre');
     registerEducationRoutes(app, { pool, authenticate, getUserId });
+
+    // Member feedback submission and personal feedback history.
+    const createFeedbackRouter = require('./feedback');
+    app.use('/api/feedback', createFeedbackRouter(pool, authenticate, getUserId));
     // Member coordinate evidence submissions and administrator review.
     const createPollingUnitCoordinateRouter = require('./polling-unit-coordinate-verification');
     const coordinateRouters = createPollingUnitCoordinateRouter({
