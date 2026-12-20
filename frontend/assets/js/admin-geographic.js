@@ -377,10 +377,13 @@
       if (lgaName && lgaResult) {
         const lgaFeatures = lgaResult.geojson.features.filter(feature => {
           const props = feature.properties || {};
-          const parentState = boundaryProperty(props, ["ADM1_NAME", "ADM1_EN", "state_name", "STATE_NAME", "shapeGroup"]);
           const localName = boundaryProperty(props, ["shapeName", "ADM2_EN", "ADM2_NAME", "lga_name", "LGA_NAME", "name"]);
-          return normalizeBoundaryName(parentState) === wantedState &&
-            normalizeArea(localName) === normalizeArea(lgaName);
+          if (normalizeArea(localName) !== normalizeArea(lgaName)) return false;
+          // geoBoundaries ADM2 features identify Nigeria as shapeGroup, not
+          // their parent state. Restrict same-named LGAs spatially to ADM1.
+          const candidate = L.geoJSON(feature).getBounds();
+          const parentBounds = stateLayer.getBounds();
+          return candidate.isValid() && parentBounds.isValid() && parentBounds.intersects(candidate);
         });
         if (requestId !== state.boundaryRequest) return;
         if (lgaFeatures.length) {
