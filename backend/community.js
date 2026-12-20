@@ -78,12 +78,29 @@ function createCommunityRouter(pool, authenticate, getUserId) {
         return res.status(404).json({ error: 'Post not found' });
       }
 
+      const commenterId = String(getUserId(req));
       const result = await pool.query(
         `INSERT INTO community_comments (post_id, user_id, content)
          VALUES ($1, $2, $3)
          RETURNING id, post_id, user_id, content, created_at`,
-        [req.params.id, getUserId(req), content]
+        [req.params.id, commenterId, content]
       );
+
+      // Notify the post owner, but never notify a member about their own comment.
+      // Notification failure must not undo a successfully saved comment.
+      try {
+        await pool.query(
+          `INSERT INTO notifications (user_id, title, message, notification_type, reference_id)
+           SELECT user_id, 'New comment on your post',
+                  'A community member commented on your post.',
+                  'community_comment', $1
+           FROM community_posts
+           WHERE id = $2 AND user_id <> $3`,
+          [result.rows[0].id, req.params.id, commenterId]
+        );
+      } catch (notificationError) {
+        console.warn('Community comment notification could not be created:', notificationError.message);
+      }
 
       res.status(201).json({ comment: result.rows[0] });
     } catch (error) {
