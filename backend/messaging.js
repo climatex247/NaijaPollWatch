@@ -80,6 +80,11 @@ function createMessagingRouter(pool, authenticate, getUserId) {
       }
       const inserted = await client.query(`INSERT INTO member_friend_requests(requester_id,recipient_id)
         VALUES($1,$2) RETURNING id`, [from,to]);
+      await client.query(
+        `INSERT INTO notifications (user_id, title, message, notification_type, reference_id)
+         VALUES ($1, 'New friend request', 'A Naija Poll Watch member sent you a friend request.', 'friend_request', $2)`,
+        [to, inserted.rows[0].id]
+      );
       await client.query('COMMIT');
       res.status(201).json({success:true, requestId:inserted.rows[0].id});
     } catch(error) {
@@ -232,6 +237,16 @@ function createMessagingRouter(pool, authenticate, getUserId) {
         await client.query(
           'UPDATE conversations SET updated_at = NOW() WHERE id = $1',
           [conversationId]
+        );
+
+        // Notify the other participant(s) without exposing private message text.
+        await client.query(
+          `INSERT INTO notifications (user_id, title, message, notification_type, reference_id)
+           SELECT user_id, 'New private message', 'You received a new private message.',
+                  'message', $1
+           FROM conversation_members
+           WHERE conversation_id = $1 AND user_id <> $2`,
+          [conversationId, userId]
         );
 
         await client.query('COMMIT');
