@@ -288,6 +288,53 @@
     state.boundaryLayers = [];
   }
 
+  // geoBoundaries provides Nigeria's ADM1 (states/FCT) and ADM2 (LGAs)
+  // layers. Keep the two datasets separate from INEC polling-unit coordinates.
+  const boundaryDataCache = { ADM1: null, ADM2: null };
+  const boundaryDataPromises = { ADM1: null, ADM2: null };
+
+  async function fetchNigeriaBoundaryLevel(level) {
+    if (boundaryDataCache[level]) return boundaryDataCache[level];
+    if (!boundaryDataPromises[level]) {
+      boundaryDataPromises[level] = (async () => {
+        const metadataResponse = await fetch(
+          "https://www.geoboundaries.org/api/current/gbOpen/NGA/" + level + "/",
+          { cache: "force-cache", signal: AbortSignal.timeout(25000) }
+        );
+        if (!metadataResponse.ok) {
+          throw new Error("geoBoundaries " + level + " metadata returned HTTP " + metadataResponse.status);
+        }
+        const metadata = await metadataResponse.json();
+        if (!metadata.gjDownloadURL) throw new Error("geoBoundaries did not provide a " + level + " GeoJSON URL.");
+        const geometryResponse = await fetch(metadata.simplifiedGeometryGeoJSON || metadata.gjDownloadURL, {
+          cache: "force-cache",
+          signal: AbortSignal.timeout(35000)
+        });
+        if (!geometryResponse.ok) {
+          throw new Error("geoBoundaries " + level + " geometry returned HTTP " + geometryResponse.status);
+        }
+        const geojson = await geometryResponse.json();
+        if (!Array.isArray(geojson.features) || !geojson.features.length) {
+          throw new Error("geoBoundaries returned an empty " + level + " layer.");
+        }
+        boundaryDataCache[level] = { geojson, metadata };
+        return boundaryDataCache[level];
+      })().catch(error => {
+        boundaryDataPromises[level] = null;
+        throw error;
+      });
+    }
+    return boundaryDataPromises[level];
+  }
+
+  function boundaryProperty(properties, names) {
+    for (const name of names) {
+      const value = properties?.[name];
+      if (value != null && String(value).trim()) return String(value).trim();
+    }
+    return "";
+  }
+
   async function loadAdminBoundaries() {
     const requestId = ++state.boundaryRequest;
     state.boundaryLayers.forEach(layer => state.map?.removeLayer(layer));
@@ -297,69 +344,66 @@
     const lgaName = $("lgaFilter").value;
     if (!stateName || !state.map) return;
 
-    const escapeSql = value => String(value).replace(/'/g, "''");
-    const boundaryStateName = normalizeArea(stateName) === "fct" ||
-      normalizeArea(stateName) === "federalcapitalterritory"
-        ? "Federal Capital Territory"
-        : stateName;
-    const baseUrl = "https://services3.arcgis.com/7J7WB6yJX0pYke9q/ArcGIS/rest/services/Annual_Flood_Forecast_2026_WFL1/FeatureServer/";
-    const queryLayer = async (layerId, where) => {
-      const params = new URLSearchParams({
-        where,
-        outFields: "ADM1_EN,ADM2_EN",
-        returnGeometry: "true",
-        outSR: "4326",
-        f: "geojson"
-      });
-      const response = await fetch(baseUrl + layerId + "/query?" + params.toString(), {
-        signal: AbortSignal.timeout(18000)
-      });
-      if (!response.ok) throw new Error("Boundary service returned HTTP " + response.status);
-      const data = await response.json();
-      if (data.error) throw new Error(data.error.message || "Boundary service query failed.");
-      return data;
+    const normalizeBoundaryName = value => {
+      const normalized = normalizeArea(value);
+      if (normalized === "fct" || normalized === "federalcapitalterritory" ||
+          normalized === "abuja" || normalized === "abuja municipal") return "federalcapitalterritory";
+      return normalized;
     };
 
     try {
-      const stateWhere = "UPPER(ADM1_EN) = UPPER('" + escapeSql(boundaryStateName) + "')";
-      const stateData = await queryLayer(1, stateWhere);
+      const [stateResult, lgaResult] = await Promise.all([
+        fetchNigeriaBoundaryLevel("ADM1"),
+        lgaName ? fetchNigeriaBoundaryLevel("ADM2") : Promise.resolve(null)
+      ]);
       if (requestId !== state.boundaryRequest) return;
-      if (!Array.isArray(stateData.features) || !stateData.features.length) {
-        throw new Error("No state boundary matched " + stateName + ".");
+
+      const wantedState = normalizeBoundaryName(stateName);
+      const stateFeatures = stateResult.geojson.features.filter(feature => {
+        const props = feature.properties || {};
+        const name = boundaryProperty(props, ["shapeName", "ADM1_EN", "ADM1_NAME", "state_name", "STATE_NAME", "name"]);
+        return normalizeBoundaryName(name) === wantedState;
+      });
+      if (!stateFeatures.length) {
+        throw new Error("No matching state boundary in geoBoundaries ADM1 for " + stateName + ".");
       }
 
-      const stateLayer = L.geoJSON(stateData, {
+      const stateLayer = L.geoJSON({ type: "FeatureCollection", features: stateFeatures }, {
         style: { color: "#0f766e", weight: 3, opacity: 0.95, fillColor: "#14b8a6", fillOpacity: 0.07 }
       }).addTo(state.map);
       state.boundaryLayers.push(stateLayer);
       let focusLayer = stateLayer;
-      const stateBounds = stateLayer.getBounds();
-      if (stateBounds.isValid()) {
-        state.map.fitBounds(stateBounds, { padding: [28, 28], maxZoom: 8 });
-      }
 
-      if (lgaName) {
-        const lgaWhere = "UPPER(ADM1_EN) = UPPER('" + escapeSql(boundaryStateName) +
-          "') AND UPPER(ADM2_EN) = UPPER('" + escapeSql(lgaName) + "')";
-        const lgaData = await queryLayer(5, lgaWhere);
+      if (lgaName && lgaResult) {
+        const lgaFeatures = lgaResult.geojson.features.filter(feature => {
+          const props = feature.properties || {};
+          const parentState = boundaryProperty(props, ["ADM1_NAME", "ADM1_EN", "state_name", "STATE_NAME", "shapeGroup"]);
+          const localName = boundaryProperty(props, ["shapeName", "ADM2_EN", "ADM2_NAME", "lga_name", "LGA_NAME", "name"]);
+          return normalizeBoundaryName(parentState) === wantedState &&
+            normalizeArea(localName) === normalizeArea(lgaName);
+        });
         if (requestId !== state.boundaryRequest) return;
-        if (Array.isArray(lgaData.features) && lgaData.features.length) {
-          const lgaLayer = L.geoJSON(lgaData, {
+        if (lgaFeatures.length) {
+          const lgaLayer = L.geoJSON({ type: "FeatureCollection", features: lgaFeatures }, {
             style: { color: "#b45309", weight: 3, opacity: 1, fillColor: "#f59e0b", fillOpacity: 0.13 }
           }).addTo(state.map);
           state.boundaryLayers.push(lgaLayer);
           focusLayer = lgaLayer;
         } else {
-          notice("State boundary loaded, but no matching LGA boundary was returned for " + lgaName + ".", true);
+          notice("State boundary loaded, but geoBoundaries has no matching LGA named " + lgaName + " under " + stateName + ". GPS markers remain available.", true);
         }
       }
 
       const bounds = focusLayer.getBounds();
-      if (bounds.isValid()) state.map.fitBounds(bounds, { padding: [28, 28], maxZoom: lgaName ? 11 : 8 });
+      if (bounds.isValid()) {
+        state.map.fitBounds(bounds, { padding: [28, 28], maxZoom: lgaName ? 11 : 8 });
+      }
+      const sourceYear = stateResult.metadata.boundaryYearRepresented || stateResult.metadata.boundaryYear || "unspecified";
+      notice("Administrative boundaries loaded from geoBoundaries (GRID3 source; boundary reference year " + sourceYear + "). Polling-unit and incident GPS layers remain separate.");
     } catch (error) {
       if (requestId === state.boundaryRequest) {
-        notice("State/LGA boundary could not be loaded. Report GPS markers remain available where coordinates exist. " +
-          (error.message || ""), true);
+        notice("Administrative boundary service is temporarily unavailable. Polling-unit and incident GPS markers remain available where coordinates exist. " +
+          (error.message || "Boundary query failed."), true);
       }
     }
   }
