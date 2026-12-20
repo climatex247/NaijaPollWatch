@@ -118,11 +118,20 @@ function createMessagingRouter(pool, authenticate, getUserId) {
   // Start a private conversation using a real registered member ID.
   router.post('/conversations', async (req, res) => {
     const userId = getUserId(req);
-    const otherUserId = String(req.body?.participantId || '').trim();
-    if (!userId || !otherUserId || userId === otherUserId) return res.status(400).json({ error: 'A valid participant is required' });
+    const participantInput = String(req.body?.participantId || '').trim();
+    if (!userId || !participantInput) return res.status(400).json({ error: 'A valid participant is required' });
     try {
-      const member = await pool.query('SELECT 1 FROM public.member_profiles WHERE user_id=$1',[otherUserId]);
+      // Accept either the internal user ID from member search or the public membership ID
+      // entered manually in the messaging form.
+      const member = await pool.query(
+        `SELECT user_id FROM public.member_profiles
+         WHERE user_id = $1 OR UPPER(membership_id) = UPPER($1)
+         LIMIT 1`,
+        [participantInput]
+      );
       if(!member.rowCount) return res.status(404).json({error:'Member not found'});
+      const otherUserId = String(member.rows[0].user_id);
+      if (userId === otherUserId) return res.status(400).json({ error: 'You cannot start a conversation with yourself' });
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
