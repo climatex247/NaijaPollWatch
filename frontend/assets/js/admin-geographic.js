@@ -288,40 +288,43 @@
     state.boundaryLayers = [];
   }
 
-  // geoBoundaries provides Nigeria's ADM1 (states/FCT) and ADM2 (LGAs)
-  // layers. Keep the two datasets separate from INEC polling-unit coordinates.
+  // Use a pinned, simplified geoBoundaries snapshot hosted on GitHub's
+  // media CDN. This avoids making every map view depend on the geoBoundaries
+  // metadata API, which can time out on some mobile networks. These are
+  // administrative reference outlines only, not polling-unit coordinates.
   const boundaryDataCache = { ADM1: null, ADM2: null };
   const boundaryDataPromises = { ADM1: null, ADM2: null };
+  const boundarySnapshot = "9469f09";
+  const boundaryMetadata = {
+    boundarySource: "GRID3 via geoBoundaries",
+    boundaryYearRepresented: "2022",
+    boundaryLicense: "CC BY 4.0"
+  };
 
   async function fetchNigeriaBoundaryLevel(level) {
+    if (!["ADM1", "ADM2"].includes(level)) throw new Error("Unsupported boundary level.");
     if (boundaryDataCache[level]) return boundaryDataCache[level];
     if (!boundaryDataPromises[level]) {
       boundaryDataPromises[level] = (async () => {
-        const metadataResponse = await fetch(
-          "https://www.geoboundaries.org/api/current/gbOpen/NGA/" + level + "/",
-          { cache: "force-cache", signal: AbortSignal.timeout(25000) }
-        );
-        if (!metadataResponse.ok) {
-          throw new Error("geoBoundaries " + level + " metadata returned HTTP " + metadataResponse.status);
-        }
-        const metadata = await metadataResponse.json();
-        if (!metadata.gjDownloadURL) throw new Error("geoBoundaries did not provide a " + level + " GeoJSON URL.");
-        const geometryResponse = await fetch(metadata.simplifiedGeometryGeoJSON || metadata.gjDownloadURL, {
+        const file = "geoBoundaries-NGA-" + level + "_simplified.geojson";
+        const url = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/" +
+          boundarySnapshot + "/releaseData/gbOpen/NGA/" + level + "/" + file;
+        const response = await fetch(url, {
           cache: "force-cache",
-          signal: AbortSignal.timeout(35000)
+          signal: AbortSignal.timeout(20000)
         });
-        if (!geometryResponse.ok) {
-          throw new Error("geoBoundaries " + level + " geometry returned HTTP " + geometryResponse.status);
+        if (!response.ok) {
+          throw new Error("The hosted Nigeria " + level + " boundary file returned HTTP " + response.status);
         }
-        const geojson = await geometryResponse.json();
+        const geojson = await response.json();
         if (!Array.isArray(geojson.features) || !geojson.features.length) {
-          throw new Error("geoBoundaries returned an empty " + level + " layer.");
+          throw new Error("The hosted Nigeria " + level + " boundary file was empty or invalid.");
         }
-        boundaryDataCache[level] = { geojson, metadata };
+        boundaryDataCache[level] = { geojson, metadata: boundaryMetadata };
         return boundaryDataCache[level];
       })().catch(error => {
         boundaryDataPromises[level] = null;
-        throw error;
+        throw new Error("Nigeria " + level + " boundary download failed: " + (error.message || "network timeout"));
       });
     }
     return boundaryDataPromises[level];
