@@ -228,8 +228,12 @@ function registerGeoRoutes(app, options = {}) {
                 String(item.code || '').toLowerCase() === requestedState.toLowerCase()
                 || String(item.id || '').toLowerCase() === requestedState.toLowerCase()
             );
-            let slug = inecStateFiles[stateId];
-            if (!slug && resolvedState) {
+            // The bundled geography package's state code is not guaranteed to
+            // equal the numeric ID used by the public INEC CVR mirror. Resolve
+            // by the selected state's canonical name first; only use a numeric
+            // mirror ID when no canonical state record was matched.
+            let slug = null;
+            if (resolvedState) {
                 const normalizedName = String(resolvedState.name || '')
                     .toLowerCase().replace(/[^a-z]/g, '');
                 const match = Object.entries(inecStateFiles).find(([, fileSlug]) =>
@@ -241,6 +245,7 @@ function registerGeoRoutes(app, options = {}) {
                     slug = match[1];
                 }
             }
+            if (!slug) slug = inecStateFiles[stateId];
             if (!resolvedState && slug) {
                 const normalizedSlug = slug.replace(/[^a-z]/g, '');
                 resolvedState = knownStates.find(item => {
