@@ -811,9 +811,8 @@
 
     state.map = L.map("map", { preferCanvas: true }).setView([9.082, 8.6753], 6);
 
-    // Use the standard OSM layer first, then switch to a second independent
-    // raster provider if repeated tile requests fail. This is a map-background
-    // fallback only; it does not change or fabricate polling-unit coordinates.
+    // Two independent no-key tile sources. Basemap tiles are only a visual
+    // background; polling-unit and incident coordinates remain separate.
     const tileProviders = [
       {
         url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -825,28 +824,43 @@
         },
         label: "OpenStreetMap"
       },
+      {
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        options: {
+          maxZoom: 19,
+          attribution: "Tiles &copy; Esri — Sources: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community",
+          crossOrigin: true
+        },
+        label: "Esri World Street Map"
+      }
     ];
     let tileProviderIndex = 0;
     let tileErrors = 0;
     let tileLayer = null;
+    let tileStatusShown = false;
     const attachTileProvider = index => {
       if (tileLayer) state.map.removeLayer(tileLayer);
       const provider = tileProviders[index];
+      tileErrors = 0;
       tileLayer = L.tileLayer(provider.url, provider.options);
       tileLayer.on("tileerror", () => {
+        if (index !== tileProviderIndex) return;
         tileErrors++;
-        if (tileErrors >= 4 && tileProviderIndex === index && index < tileProviders.length - 1) {
+        if (tileErrors >= 4 && index < tileProviders.length - 1) {
           tileProviderIndex++;
-          tileErrors = 0;
+          tileStatusShown = true;
+          notice("OpenStreetMap tiles could not be loaded. Switching to the Esri map background; polling-unit and incident GPS records are unaffected.", true);
           attachTileProvider(tileProviderIndex);
-          notice("OpenStreetMap tiles are temporarily unavailable. Polling-unit records remain available; check the connection and refresh the map.", true);
-        } else if (tileErrors >= 4 && index === tileProviders.length - 1) {
-          notice("OpenStreetMap tiles are unavailable. Check the device connection or network restrictions; polling-unit records are not affected.", true);
+        } else if (tileErrors >= 4 && index === tileProviders.length - 1 && !tileStatusShown) {
+          tileStatusShown = true;
+          notice("Map backgrounds are unavailable from both providers. Check the device connection or network restrictions; GPS records are not affected.", true);
         }
       });
       tileLayer.on("tileload", () => {
+        if (index !== tileProviderIndex) return;
         tileErrors = 0;
-        if (index === tileProviderIndex && $("geoNotice")?.textContent.includes("map-tile")) {
+        if (tileStatusShown) {
+          tileStatusShown = false;
           notice("Map background loaded using " + provider.label + ".");
         }
       });
