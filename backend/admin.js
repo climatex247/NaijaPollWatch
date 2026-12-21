@@ -29,7 +29,7 @@ function createAdminRouter(pool, authenticate, getUserId) {
 
   router.use(requireAdmin);
 
-  router.post('/referral-link', async (req, res) => {
+  router.post('/referral-link', requireFounder, async (req, res) => {
     try {
       const wallet = require('./referral-wallet')(pool);
       const code = await wallet.ensureReferralCode(String(getUserId(req)));
@@ -46,7 +46,7 @@ function createAdminRouter(pool, authenticate, getUserId) {
     }
   });
 
-  router.get('/referrals', async (req, res) => {
+  router.get('/referrals', requireFounder, async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT id, referrer_id, referred_user_id, referral_code, status, created_at
