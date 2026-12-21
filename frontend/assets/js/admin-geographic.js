@@ -295,9 +295,16 @@
   const boundaryDataPromises = { ADM1: null, ADM2: null };
   const boundarySnapshot = "9469f09";
   const boundaryMetadata = {
-    boundarySource: "SimpleMaps (ADM1) and GRID3 via geoBoundaries (ADM2)",
-    boundaryYearRepresented: "2022",
-    boundaryLicense: "CC BY 4.0"
+    ADM1: {
+      boundarySource: "SimpleMaps Nigeria administrative map",
+      boundaryYearRepresented: "Not stated in the source file",
+      boundaryLicense: "SimpleMaps data terms"
+    },
+    ADM2: {
+      boundarySource: "GRID3 via geoBoundaries",
+      boundaryYearRepresented: "2022",
+      boundaryLicense: "CC BY 4.0"
+    }
   };
 
   async function fetchNigeriaBoundaryLevel(level) {
@@ -321,7 +328,7 @@
             if (!Array.isArray(geojson.features) || !geojson.features.length) {
               throw new Error("The boundary file was empty or invalid.");
             }
-            boundaryDataCache[level] = { geojson, metadata: boundaryMetadata };
+            boundaryDataCache[level] = { geojson, metadata: boundaryMetadata[level] };
             return boundaryDataCache[level];
           } catch (error) {
             lastError = error;
@@ -422,7 +429,8 @@
         state.map.fitBounds(bounds, { padding: [28, 28], maxZoom: lgaName ? 11 : 8 });
       }
       const sourceYear = stateResult.metadata.boundaryYearRepresented || stateResult.metadata.boundaryYear || "unspecified";
-      notice("Administrative boundaries loaded from geoBoundaries (GRID3 source; boundary reference year " + sourceYear + "). Polling-unit and incident GPS layers remain separate.");
+      notice("Administrative boundaries loaded from " + stateResult.metadata.boundarySource +
+        " (reference year " + sourceYear + "). Polling-unit and incident GPS layers remain separate.");
     } catch (error) {
       if (requestId === state.boundaryRequest) {
         notice("Administrative boundary service is temporarily unavailable. Polling-unit and incident GPS markers remain available where coordinates exist. " +
