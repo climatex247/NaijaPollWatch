@@ -226,8 +226,12 @@ function registerGeoRoutes(app, options = {}) {
             let stateId = requestedState.replace(/^0+(?=[0-9])/, '');
             let resolvedState = knownStates.find(item =>
                 String(item.code || '').toLowerCase() === requestedState.toLowerCase()
-                || String(item.id || '').toLowerCase() === requestedState.toLowerCase()
             );
+            if (!resolvedState) {
+                resolvedState = knownStates.find(item =>
+                    String(item.id || '').toLowerCase() === requestedState.toLowerCase()
+                );
+            }
             // The bundled geography package's state code is not guaranteed to
             // equal the numeric ID used by the public INEC CVR mirror. Resolve
             // by the selected state's canonical name first; only use a numeric
