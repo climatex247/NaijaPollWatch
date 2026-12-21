@@ -2,13 +2,22 @@
 
 const express = require('express');
 const crypto = require('node:crypto');
+const rateLimit = require('express-rate-limit');
 
 const PAYSTACK_API = 'https://api.paystack.co';
 
 function registerPaystackDonationRoutes(app, { pool }) {
     const router = express.Router();
 
-    router.post('/initialize', async (req, res) => {
+    const initializeDonationLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        limit: 10,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: { success: false, message: 'Too many checkout attempts. Please wait and try again.' }
+    });
+
+    router.post('/initialize', initializeDonationLimiter, async (req, res) => {
         const secret = process.env.PAYSTACK_SECRET_KEY;
         if (!secret) return res.status(503).json({ success:false, message:'Donation checkout is being configured. Please try again later.' });
 
