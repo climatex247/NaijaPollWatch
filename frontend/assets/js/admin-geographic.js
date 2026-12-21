@@ -797,16 +797,6 @@
         },
         label: "OpenStreetMap"
       },
-      {
-        url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-        options: {
-          maxZoom: 19,
-          attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-          subdomains: "abcd",
-          crossOrigin: true
-        },
-        label: "CARTO"
-      }
     ];
     let tileProviderIndex = 0;
     let tileErrors = 0;
@@ -821,9 +811,9 @@
           tileProviderIndex++;
           tileErrors = 0;
           attachTileProvider(tileProviderIndex);
-          notice("The first map-tile service did not respond. Switched to the backup " + tileProviders[tileProviderIndex].label + " map.", true);
+          notice("OpenStreetMap tiles are temporarily unavailable. Polling-unit records remain available; check the connection and refresh the map.", true);
         } else if (tileErrors >= 4 && index === tileProviders.length - 1) {
-          notice("Map tiles are unavailable from both map providers. Check the device connection or network restrictions; polling-unit records are not affected.", true);
+          notice("OpenStreetMap tiles are unavailable. Check the device connection or network restrictions; polling-unit records are not affected.", true);
         }
       });
       tileLayer.on("tileload", () => {
