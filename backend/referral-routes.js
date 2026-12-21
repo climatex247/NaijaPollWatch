@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const createReferralWallet = require('./referral-wallet');
 
 function registerReferralRoutes(app, { pool, authenticate, getUserId }) {
@@ -11,8 +12,15 @@ function registerReferralRoutes(app, { pool, authenticate, getUserId }) {
     const router = express.Router();
     const wallet = createReferralWallet(pool);
 
-    // Public endpoint: validate invitation codes before registration.
-    app.post('/api/referrals/validate', async (req, res) => {
+    // Public endpoint: throttle invitation-code probing and enumeration.
+    const referralValidationLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        limit: 20,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: { success: false, valid: false, message: 'Too many validation attempts. Please wait and try again.' }
+    });
+    app.post('/api/referrals/validate', referralValidationLimiter, async (req, res) => {
         try {
             const code = typeof req.body?.referralCode === 'string'
                 ? req.body.referralCode.trim().toUpperCase().slice(0, 32)
