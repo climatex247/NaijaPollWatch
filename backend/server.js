@@ -25,6 +25,9 @@ let pool = null;
 let server = null;
 
 const app = express();
+// Render terminates TLS at one trusted reverse-proxy hop. This allows
+// Express rate-limit to use the forwarded client IP safely.
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
 // Log failed HTTP routes without exposing request bodies, credentials, or query strings.
@@ -97,11 +100,11 @@ app.get('/api/health/db', async (req, res) => {
             'SELECT current_database() AS database, version() AS version'
         );
 
+        // Public health checks disclose availability only, never database
+        // names or engine/build details.
         res.json({
             success: true,
-            database: 'connected',
-            name: result.rows[0].database,
-            version: result.rows[0].version
+            database: 'connected'
         });
     } catch (error) {
         console.error('Database health check failed:', error.message);
