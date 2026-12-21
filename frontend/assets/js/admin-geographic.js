@@ -288,15 +288,14 @@
     state.boundaryLayers = [];
   }
 
-  // Use a pinned, simplified geoBoundaries snapshot hosted on GitHub's
-  // media CDN. This avoids making every map view depend on the geoBoundaries
-  // metadata API, which can time out on some mobile networks. These are
-  // administrative reference outlines only, not polling-unit coordinates.
+  // Administrative outlines are visual reference layers, separate from GPS markers.
+  // ADM1 uses the lightweight SimpleMaps Nigeria state file; ADM2 uses the
+  // pinned geoBoundaries LGA snapshot. Both are public datasets with attribution.
   const boundaryDataCache = { ADM1: null, ADM2: null };
   const boundaryDataPromises = { ADM1: null, ADM2: null };
   const boundarySnapshot = "9469f09";
   const boundaryMetadata = {
-    boundarySource: "GRID3 via geoBoundaries",
+    boundarySource: "SimpleMaps (ADM1) and GRID3 via geoBoundaries (ADM2)",
     boundaryYearRepresented: "2022",
     boundaryLicense: "CC BY 4.0"
   };
@@ -306,22 +305,29 @@
     if (boundaryDataCache[level]) return boundaryDataCache[level];
     if (!boundaryDataPromises[level]) {
       boundaryDataPromises[level] = (async () => {
-        const file = "geoBoundaries-NGA-" + level + "_simplified.geojson";
-        const url = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/" +
-          boundarySnapshot + "/releaseData/gbOpen/NGA/" + level + "/" + file;
-        const response = await fetch(url, {
-          cache: "force-cache",
-          signal: AbortSignal.timeout(20000)
-        });
-        if (!response.ok) {
-          throw new Error("The hosted Nigeria " + level + " boundary file returned HTTP " + response.status);
+        const sources = level === "ADM1"
+          ? ["https://simplemaps.com/static/svg/country/ng/admin1/ng.json"]
+          : ["https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/" +
+             boundarySnapshot + "/releaseData/gbOpen/NGA/ADM2/geoBoundaries-NGA-ADM2_simplified.geojson"];
+        let lastError = null;
+        for (const url of sources) {
+          try {
+            const response = await fetch(url, {
+              cache: "force-cache",
+              signal: AbortSignal.timeout(15000)
+            });
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            const geojson = await response.json();
+            if (!Array.isArray(geojson.features) || !geojson.features.length) {
+              throw new Error("The boundary file was empty or invalid.");
+            }
+            boundaryDataCache[level] = { geojson, metadata: boundaryMetadata };
+            return boundaryDataCache[level];
+          } catch (error) {
+            lastError = error;
+          }
         }
-        const geojson = await response.json();
-        if (!Array.isArray(geojson.features) || !geojson.features.length) {
-          throw new Error("The hosted Nigeria " + level + " boundary file was empty or invalid.");
-        }
-        boundaryDataCache[level] = { geojson, metadata: boundaryMetadata };
-        return boundaryDataCache[level];
+        throw lastError || new Error("No boundary source responded.");
       })().catch(error => {
         boundaryDataPromises[level] = null;
         throw new Error("Nigeria " + level + " boundary download failed: " + (error.message || "network timeout"));
@@ -351,14 +357,21 @@
       const normalized = normalizeArea(value);
       if (normalized === "fct" || normalized === "federalcapitalterritory" ||
           normalized === "abuja" || normalized === "abuja municipal") return "federalcapitalterritory";
+      if (normalized === "nasarawa" || normalized === "nassarawa") return "nassarawa";
       return normalized;
     };
 
     try {
-      const [stateResult, lgaResult] = await Promise.all([
-        fetchNigeriaBoundaryLevel("ADM1"),
-        lgaName ? fetchNigeriaBoundaryLevel("ADM2") : Promise.resolve(null)
-      ]);
+      const stateResult = await fetchNigeriaBoundaryLevel("ADM1");
+      let lgaResult = null;
+      let lgaBoundaryError = null;
+      if (lgaName) {
+        try {
+          lgaResult = await fetchNigeriaBoundaryLevel("ADM2");
+        } catch (error) {
+          lgaBoundaryError = error;
+        }
+      }
       if (requestId !== state.boundaryRequest) return;
 
       const wantedState = normalizeBoundaryName(stateName);
@@ -368,7 +381,7 @@
         return normalizeBoundaryName(name) === wantedState;
       });
       if (!stateFeatures.length) {
-        throw new Error("No matching state boundary in geoBoundaries ADM1 for " + stateName + ".");
+        throw new Error("No matching state boundary in ADM1 for " + stateName + ".");
       }
 
       const stateLayer = L.geoJSON({ type: "FeatureCollection", features: stateFeatures }, {
@@ -398,6 +411,10 @@
         } else {
           notice("State boundary loaded, but geoBoundaries has no matching LGA named " + lgaName + " under " + stateName + ". GPS markers remain available.", true);
         }
+      }
+
+      if (lgaName && lgaBoundaryError) {
+        notice("State boundary loaded. LGA outline is temporarily unavailable; polling-unit and incident GPS markers remain available.", true);
       }
 
       const bounds = focusLayer.getBounds();
