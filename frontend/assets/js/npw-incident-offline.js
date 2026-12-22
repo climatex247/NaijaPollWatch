@@ -73,11 +73,24 @@
         if (current) return current;
       }
     } catch (_) {}
-    return sessionStorage.getItem('npw_token') ||
-      localStorage.getItem('npw_token') ||
-      localStorage.getItem('accessToken') ||
-      localStorage.getItem('authToken') ||
-      localStorage.getItem('token');
+    // Never recover credentials from localStorage/sessionStorage. Only the
+    // authenticated Neon bridge may provide a token for server submission.
+    return null;
+  }
+
+  function userIdFromToken(jwt) {
+    try {
+      const parts = String(jwt || '').split('.');
+      if (parts.length !== 3) return null;
+      const encoded = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = encoded + '='.repeat((4 - encoded.length % 4) % 4);
+      const payload = JSON.parse(atob(padded));
+      return typeof payload.sub === 'string' && payload.sub.trim()
+        ? payload.sub.trim()
+        : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function message(text, kind) {
@@ -130,7 +143,8 @@
         detail.textContent = ' — ' + (
           report.status === 'sent' ? ((report.evidenceFiles || []).some(f => !f.uploaded) ? 'Report received; evidence photos still syncing' : 'Received by server') :
           report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
-          'Pending upload' + (report.lastError ? ': ' + report.lastError : '')
+          report.ownerUserId ? ('Pending upload' + (report.lastError ? ': ' + report.lastError : '')) :
+          'Saved before account binding; sign in with the original account and contact support before upload'
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
         item.append(title, detail);
         list.appendChild(item);
@@ -204,7 +218,15 @@
   };
 
   async function saveAndSend(payload, evidenceFiles) {
+    // Bind every offline record to the authenticated account at capture time.
+    // The JWT is never persisted; only its subject is stored as a local guard.
+    const captureJwt = await token();
+    const ownerUserId = userIdFromToken(captureJwt);
+    if (!captureJwt || !ownerUserId) {
+      throw new Error('Your secure sign-in session is unavailable. Reconnect or sign in again before saving an incident report.');
+    }
     const record = {
+      ownerUserId,
       clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
       evidenceFiles: (evidenceFiles || []).map(file => ({ uploadId: crypto.randomUUID(), filename: file.name, type: file.type, blob: file, uploaded: false })),
@@ -220,7 +242,7 @@
       message('Saved on this phone. NOT YET SENT to the command centre. It will upload when a connection returns.', 'info');
       return;
     }
-    await syncOne(record);
+    await syncOne(record, captureJwt);
     await renderQueue();
     if (record.status === 'sent') {
       const waitingEvidence = (record.evidenceFiles || []).filter(file => !file.uploaded).length;
@@ -230,10 +252,22 @@
     }
   }
 
-  async function syncOne(record) {
-    const jwt = await token();
-    if (!jwt) {
-      record.lastError = 'Sign in again to upload this saved report.';
+  async function syncOne(record, jwt) {
+    if (!record.ownerUserId) {
+      record.status = 'attention';
+      record.lastError = 'This older saved report has no account binding. It was not uploaded to avoid sending it under the wrong member account.';
+      await putReport(record);
+      return;
+    }
+    const currentUserId = userIdFromToken(jwt);
+    if (!jwt || !currentUserId) {
+      record.lastError = 'Secure sign-in is unavailable. This report remains on this device.';
+      record.status = 'pending';
+      await putReport(record);
+      return;
+    }
+    if (currentUserId !== record.ownerUserId) {
+      record.lastError = 'Account mismatch. Switch back to the account that created this report; it has not been uploaded.';
       record.status = 'pending';
       await putReport(record);
       return;
@@ -321,8 +355,14 @@
       const reports = await allReports();
       const jwt = await token();
       for (const report of reports) {
-        if (report.status === 'pending') await syncOne(report);
-        else if (report.status === 'sent' && jwt) await syncEvidence(report, jwt);
+        if (report.status === 'pending' || report.status === 'attention') {
+          // Only an account-bound report may leave this device. Older
+          // unbound records are quarantined by syncOne, never auto-claimed.
+          if (report.status === 'pending') await syncOne(report, jwt);
+        } else if (report.status === 'sent' && jwt &&
+                   userIdFromToken(jwt) === report.ownerUserId) {
+          await syncEvidence(report, jwt);
+        }
       }
       await renderQueue();
       const latest = await allReports();
