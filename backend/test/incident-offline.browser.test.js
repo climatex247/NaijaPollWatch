@@ -141,11 +141,8 @@ test('offline incident photo remains queued after failed upload and syncs after 
   assert.equal(reportPosts, 1);
   assert.equal(evidenceAttempts, 1);
 
-  // Trigger a deliberate second sync only after the first queue pass has settled.
-  // The queue status message is rendered just before syncQueue releases its lock.
-  // Yield one event-loop turn so the manual retry is not ignored as concurrent.
-  await page.waitForTimeout(50);
-  await page.locator('#npwSyncNow').click();
+  // A temporary evidence failure must retry automatically while the app is open.
+  // The first retry uses the outbox's bounded exponential backoff (15 seconds).
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
       const request = indexedDB.open('NPWIncidentOutbox', 2);
@@ -156,7 +153,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
       request.onsuccess = () => resolve(request.result);
     });
     return records.length === 1 && records[0].evidenceFiles?.[0]?.uploaded === true && records[0].evidenceFiles[0].blob === null;
-  });
+  }, { timeout:25000 });
   assert.equal(reportPosts, 1, 'the report itself must not be duplicated on evidence retry');
   assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once');
   assert.deepEqual(pageErrors, []);
