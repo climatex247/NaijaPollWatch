@@ -13,11 +13,13 @@ const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; chars
 test('offline incident photo remains queued after failed upload and syncs after reconnect', async t => {
   let evidenceAttempts = 0;
   let reportPosts = 0;
+  const memberAToken = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({sub:'member-A'})).toString('base64url') + '.test';
+  const memberBToken = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({sub:'member-B'})).toString('base64url') + '.test';
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/auth-client.js') {
       res.writeHead(200, { 'content-type':'text/javascript' });
-      return res.end("window.NPW_AUTH_READY=Promise.resolve();window.NPW_AUTH={getJWTToken:async()=> 'offline-test-token'};");
+      return res.end("window.NPW_AUTH_READY=Promise.resolve();window.NPW_AUTH={getJWTToken:async()=> window.__npwTestJwt};");
     }
     if (pathname === '/assets/js/npw-gps.js' || pathname === '/assets/js/npw-i18n.js' || pathname === '/assets/js/i18n/en.js') {
       res.writeHead(200, { 'content-type':'text/javascript' });
@@ -66,6 +68,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
   });
 
   const page = await context.newPage();
+  await page.addInitScript(token => { window.__npwTestJwt = token; }, memberAToken);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(origin + '/incidents.html');
@@ -95,7 +98,30 @@ test('offline incident photo remains queued after failed upload and syncs after 
     return records.length === 1 && records[0].evidenceFiles?.[0]?.blob instanceof Blob;
   });
 
+  // Switching accounts while offline must not transfer the queued report.
+  await page.evaluate(token => { window.__npwTestJwt = token; }, memberBToken);
   await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return records.length === 1 &&
+      records[0].status === 'pending' &&
+      records[0].ownerUserId === 'member-A' &&
+      (records[0].lastError || '').includes('Account mismatch');
+  });
+  assert.equal(reportPosts, 0, 'Member B must not upload Member A report');
+
+  // Returning to the originating account permits the report and evidence sync.
+  await page.evaluate(token => { window.__npwTestJwt = token; }, memberAToken);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
