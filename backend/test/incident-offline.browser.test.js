@@ -142,6 +142,9 @@ test('offline incident photo remains queued after failed upload and syncs after 
   assert.equal(evidenceAttempts, 1);
 
   // Trigger a deliberate second sync only after the first queue pass has settled.
+  // The queue status message is rendered just before syncQueue releases its lock.
+  // Yield one event-loop turn so the manual retry is not ignored as concurrent.
+  await page.waitForTimeout(50);
   await page.locator('#npwSyncNow').click();
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
