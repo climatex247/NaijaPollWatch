@@ -60,19 +60,23 @@
   }
 
   async function token() {
-    try {
-      if (window.NPW_AUTH_READY && typeof window.NPW_AUTH_READY.then === 'function') {
-        await window.NPW_AUTH_READY;
-      }
-      if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+    if (window.NPW_AUTH_READY && typeof window.NPW_AUTH_READY.then === 'function') {
+      try { await window.NPW_AUTH_READY; } catch (_) {}
+    }
+    // Try each supported bridge independently. A failed refresh/token helper
+    // must not prevent the adapter's cached-session lookup from being tried.
+    if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+      try {
         const current = await window.NPW_AUTH.getJWTToken();
         if (current) return current;
-      }
-      if (typeof window.NPW_GET_JWT === 'function') {
+      } catch (_) {}
+    }
+    if (typeof window.NPW_GET_JWT === 'function') {
+      try {
         const current = await window.NPW_GET_JWT();
         if (current) return current;
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
     // Never recover credentials from localStorage/sessionStorage. Only the
     // authenticated Neon bridge may provide a token for server submission.
     return null;
