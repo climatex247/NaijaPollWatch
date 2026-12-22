@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'npw-shell-v3';
+const CACHE_NAME = 'npw-shell-v4';
 
 const APP_FILES = [
     '/',
@@ -34,6 +34,10 @@ self.addEventListener('activate', event => {
     );
 });
 
+// Cache only the explicit static application shell. Never cache arbitrary
+// navigation responses or authenticated/private pages returned by the server.
+const SHELL_PATHS = new Set(APP_FILES);
+
 self.addEventListener('fetch', event => {
     const request = event.request;
     const url = new URL(request.url);
@@ -46,18 +50,17 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    const isShellFile = SHELL_PATHS.has(url.pathname);
+
     if (request.mode === 'navigate') {
         event.respondWith(
-            fetch(request).then(response => {
-                if (response.ok) {
-                    const copy = response.clone();
-                    caches.open(CACHE_NAME).then(cache =>
-                        cache.put(request, copy)
-                    );
+            fetch(request).catch(async () => {
+                if (isShellFile) {
+                    return (await caches.match(url.pathname)) || Response.error();
                 }
-                return response;
-            }).catch(async () => {
-                return (await caches.match(request)) ||
+                // Do not serve a cached authenticated page for an offline
+                // navigation. The user can explicitly open the offline shell.
+                return (await caches.match('/incidents.html')) ||
                     (await caches.match('/index.html')) ||
                     Response.error();
             })
@@ -65,19 +68,9 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    event.respondWith(
-        caches.match(request).then(cached => {
-            if (cached) return cached;
+    if (!isShellFile) return;
 
-            return fetch(request).then(response => {
-                if (response.ok) {
-                    const copy = response.clone();
-                    caches.open(CACHE_NAME).then(cache =>
-                        cache.put(request, copy)
-                    );
-                }
-                return response;
-            });
-        })
+    event.respondWith(
+        caches.match(url.pathname).then(cached => cached || fetch(request))
     );
 });
