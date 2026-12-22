@@ -153,7 +153,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
       request.onsuccess = () => resolve(request.result);
     });
     return records.length === 1 && records[0].evidenceFiles?.[0]?.uploaded === true && records[0].evidenceFiles[0].blob === null;
-  }, { timeout:25000 });
+  }, null, { timeout:25000 });
   assert.equal(reportPosts, 1, 'the report itself must not be duplicated on evidence retry');
   assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once');
   assert.deepEqual(pageErrors, []);
