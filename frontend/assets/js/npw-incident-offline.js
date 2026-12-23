@@ -157,10 +157,13 @@
           'Saved without account confirmation; it has not been uploaded'
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
         item.append(title, detail);
-        if (report.status === 'unbound') {
+        const legacyNeedsClaim = !report.ownerUserId &&
+          report.status === 'attention' &&
+          String(report.lastError || '').includes('older saved report has no account binding');
+        if (report.status === 'unbound' || legacyNeedsClaim) {
           const claim = document.createElement('button');
           claim.type = 'button';
-          claim.textContent = 'Confirm my account and send';
+          claim.textContent = legacyNeedsClaim ? 'Review old report and confirm ownership' : 'Confirm my account and send';
           claim.addEventListener('click', () => claimAndSync(report.clientReportId));
           item.appendChild(claim);
         }
@@ -284,21 +287,30 @@
       message('Reconnect before confirming the account for this saved report.', 'info');
       return;
     }
-    const confirmed = window.confirm('Confirm that this report and its evidence belong to the account currently signed in on this device. The report will be sent to the Naija Poll Watch server.');
-    if (!confirmed) return;
+    const reports = await allReports();
+    const record = reports.find(item => item.clientReportId === clientReportId);
+    if (!record || record.ownerUserId) return;
+    const isLegacy = record.status === 'attention' &&
+      String(record.lastError || '').includes('older saved report has no account binding');
+    if (record.status !== 'unbound' && !isLegacy) return;
+    const warning = isLegacy
+      ? 'This older report has no saved account ID, so its original owner cannot be verified automatically. Only continue if you personally created this report and its evidence. It will be assigned to the account currently signed in and sent to the server. Do not claim another member’s report.'
+      : 'Confirm that this report and its evidence belong to the account currently signed in on this device. The report will be sent to the Naija Poll Watch server.';
+    if (!window.confirm(warning)) return;
     const jwt = await token();
     const ownerUserId = userIdFromToken(jwt);
     if (!jwt || !ownerUserId) {
       message('Sign in successfully before confirming ownership of this saved report.', 'error');
       return;
     }
-    const reports = await allReports();
-    const record = reports.find(item => item.clientReportId === clientReportId);
-    if (!record || record.status !== 'unbound' || record.ownerUserId) return;
     record.ownerUserId = ownerUserId;
     record.status = 'pending';
     record.lastError = null;
     record.ownerConfirmedAt = new Date().toISOString();
+    if (isLegacy) {
+      record.legacyOwnerClaimConfirmed = true;
+      record.ownerClaimSource = 'explicit-user-confirmation';
+    }
     await putReport(record);
     await syncOne(record, jwt);
     await renderQueue();
