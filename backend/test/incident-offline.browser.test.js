@@ -70,6 +70,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
   });
 
   const page = await context.newPage();
+  await page.exposeFunction('__npwGetEvidenceAttempts', () => evidenceAttempts);
   await page.addInitScript(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-A'; }, memberAToken);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -148,6 +149,8 @@ test('offline incident photo remains queued after failed upload and syncs after 
 
   // A temporary evidence failure must retry automatically while the app is open.
   // The first retry uses the outbox's bounded exponential backoff (15 seconds).
+  // Wait for a real second HTTP request, not merely a local queue-state change.
+  await page.waitForFunction(async () => await window.__npwGetEvidenceAttempts() >= 2, null, { timeout:25000 });
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
       const request = indexedDB.open('NPWIncidentOutbox', 2);
@@ -158,7 +161,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
       request.onsuccess = () => resolve(request.result);
     });
     return records.length === 1 && records[0].evidenceFiles?.[0]?.uploaded === true && records[0].evidenceFiles[0].blob === null;
-  }, null, { timeout:25000 });
+  }, null, { timeout:5000 });
   assert.equal(reportPosts, 1, 'the report itself must not be duplicated on evidence retry');
   assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once; observed paths: ' + evidenceRequestPaths.join(', '));
   assert.deepEqual(evidenceRequestPaths, ['/api/incidents/NPW-OFFLINE-TEST/evidence', '/api/incidents/NPW-OFFLINE-TEST/evidence']);
