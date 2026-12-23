@@ -230,9 +230,15 @@
     // Bind every offline record to the authenticated account at capture time.
     // The JWT is never persisted; only its subject is stored as a local guard.
     const captureJwt = await token();
-    const ownerUserId = userIdFromToken(captureJwt);
-    if (!captureJwt || !ownerUserId) {
-      throw new Error('Your secure sign-in session is unavailable. Reconnect or sign in again before saving an incident report.');
+    let ownerUserId = userIdFromToken(captureJwt);
+    // When the device is offline the SDK may still know which member is signed
+    // in even if it cannot provide a usable JWT. Use only the SDK-managed
+    // cached session identity for local ownership; never persist a JWT.
+    if (!ownerUserId && typeof window.NPW_GET_CACHED_USER_ID === 'function') {
+      try { ownerUserId = await window.NPW_GET_CACHED_USER_ID(); } catch (_) {}
+    }
+    if (!ownerUserId) {
+      throw new Error('Your saved sign-in identity is unavailable. Reconnect and sign in before saving this report so it can be safely linked to your account.');
     }
     const record = {
       ownerUserId,
