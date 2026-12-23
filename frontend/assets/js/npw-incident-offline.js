@@ -49,10 +49,14 @@
     });
   }
 
-  function scheduleEvidenceRetry() {
-    if (evidenceRetryTimer) return;
+  function scheduleEvidenceRetry(record) {
     const delay = Math.min(5 * 60 * 1000, 15000 * (2 ** evidenceRetryAttempt));
     evidenceRetryAttempt = Math.min(evidenceRetryAttempt + 1, 5);
+    if (record) {
+      record.nextEvidenceRetryAt = Date.now() + delay;
+      putReport(record).catch(() => {});
+    }
+    if (evidenceRetryTimer) return;
     evidenceRetryTimer = setTimeout(() => {
       evidenceRetryTimer = null;
       if (navigator.onLine) syncQueue();
@@ -321,20 +325,21 @@
         const result = await response.json().catch(() => ({}));
         if (!response.ok || result.success === false) {
           record.lastError = 'Evidence upload pending: ' + (result.message || response.status);
+          scheduleEvidenceRetry(record);
           await putReport(record);
-          scheduleEvidenceRetry();
           return;
         }
         file.uploaded = true;
         file.uploadedAt = new Date().toISOString();
+        record.nextEvidenceRetryAt = null;
         // The server has confirmed receipt; release the local Blob to conserve device storage.
         file.blob = null;
         evidenceRetryAttempt = 0;
         await putReport(record);
       } catch (_) {
         record.lastError = 'Report received; evidence photo remains queued until connection returns.';
+        scheduleEvidenceRetry(record);
         await putReport(record);
-        scheduleEvidenceRetry();
         return;
       }
     }
@@ -342,7 +347,7 @@
       record.lastError = null;
       await putReport(record);
     } else {
-      scheduleEvidenceRetry();
+      scheduleEvidenceRetry(record);
     }
   }
 
@@ -365,7 +370,8 @@
           // unbound records are quarantined by syncOne, never auto-claimed.
           if (report.status === 'pending') await syncOne(report, jwt);
         } else if (report.status === 'sent' && jwt &&
-                   userIdFromToken(jwt) === report.ownerUserId) {
+                   userIdFromToken(jwt) === report.ownerUserId &&
+                   (!report.nextEvidenceRetryAt || Date.now() >= report.nextEvidenceRetryAt)) {
           await syncEvidence(report, jwt);
         }
       }
