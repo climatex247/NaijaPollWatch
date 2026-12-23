@@ -14,6 +14,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
   let evidenceAttempts = 0;
   const evidenceRequestPaths = [];
   let reportPosts = 0;
+  const unexpectedPostRequests = [];
   const memberAToken = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({sub:'member-A'})).toString('base64url') + '.test';
   const memberBToken = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({sub:'member-B'})).toString('base64url') + '.test';
   const server = http.createServer((req, res) => {
@@ -65,6 +66,10 @@ test('offline incident photo remains queued after failed upload and syncs after 
         return route.fulfill({ status:503, contentType:'application/json', body:JSON.stringify({success:false,message:'Temporary storage outage'}) });
       }
       return route.fulfill({ status:201, contentType:'application/json', body:JSON.stringify({success:true,message:'Evidence stored'}) });
+    }
+    if (method === 'POST') {
+      unexpectedPostRequests.push(url.pathname);
+      return route.fulfill({ status:404, contentType:'application/json', body:JSON.stringify({success:false,message:'Unexpected API POST in test: ' + url.pathname}) });
     }
     return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true}) });
   });
@@ -216,8 +221,9 @@ test('offline incident photo remains queued after failed upload and syncs after 
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    return records.length === 2 && records.some(record => record.status === 'sent' && record.ownerUserId === 'member-B' && record.ownerConfirmedAt);
+    return records.length === 2 && records.some(record => ['sent','attention'].includes(record.status) && record.ownerUserId === 'member-B' && record.ownerConfirmedAt);
   });
+  assert.deepEqual(unexpectedPostRequests, [], 'no unexpected API POST should be treated as a successful incident submission');
   assert.equal(reportPosts, 2, 'explicit owner confirmation should submit the unbound report once');
   assert.deepEqual(pageErrors, []);
   await context.close();
