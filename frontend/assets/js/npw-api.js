@@ -2,23 +2,16 @@
   const API_BASE = window.NPW_API_BASE || '';
 
   async function getToken(forceRefresh = false) {
-    let token = forceRefresh ? '' :
-      (sessionStorage.getItem('NPW_AUTH_TOKEN') ||
-       localStorage.getItem('NPW_AUTH_TOKEN'));
-
-    if ((!token || forceRefresh) && typeof window.NPW_GET_JWT === 'function') {
-      try {
-        const fresh = await window.NPW_GET_JWT();
-        if (fresh && fresh.split('.').length === 3) {
-          token = fresh;
-          sessionStorage.setItem('NPW_AUTH_TOKEN', fresh);
-          localStorage.setItem('NPW_AUTH_TOKEN', fresh);
-        }
-      } catch (error) {
-        console.warn('Could not refresh Naija Poll Watch session token:', error?.message || error);
-      }
+    // Never read or persist bearer JWTs in Web Storage. Ask the auth SDK
+    // for the current signed token for this request only.
+    if (typeof window.NPW_GET_JWT !== 'function') return '';
+    try {
+      const fresh = await window.NPW_GET_JWT();
+      return fresh && fresh.split('.').length === 3 ? fresh : '';
+    } catch (error) {
+      console.warn('Could not obtain a current Naija Poll Watch session token:', error?.message || error);
+      return '';
     }
-    return token;
   }
 
   async function fetchWithRetry(url, options) {
