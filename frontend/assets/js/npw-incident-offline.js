@@ -49,10 +49,14 @@
     });
   }
 
-  function scheduleEvidenceRetry() {
-    if (evidenceRetryTimer) return;
+  function scheduleEvidenceRetry(record) {
     const delay = Math.min(5 * 60 * 1000, 15000 * (2 ** evidenceRetryAttempt));
     evidenceRetryAttempt = Math.min(evidenceRetryAttempt + 1, 5);
+    if (record) {
+      record.nextEvidenceRetryAt = Date.now() + delay;
+      putReport(record).catch(() => {});
+    }
+    if (evidenceRetryTimer) return;
     evidenceRetryTimer = setTimeout(() => {
       evidenceRetryTimer = null;
       if (navigator.onLine) syncQueue();
@@ -60,24 +64,42 @@
   }
 
   async function token() {
-    try {
-      if (window.NPW_AUTH_READY && typeof window.NPW_AUTH_READY.then === 'function') {
-        await window.NPW_AUTH_READY;
-      }
-      if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
-        const current = await window.NPW_AUTH.getJWTToken();
-        if (current) return current;
-      }
-      if (typeof window.NPW_GET_JWT === 'function') {
+    if (window.NPW_AUTH_READY && typeof window.NPW_AUTH_READY.then === 'function') {
+      try { await window.NPW_AUTH_READY; } catch (_) {}
+    }
+    // Prefer the adapter helper that reads the current cached session without
+    // forcing a network refresh. Fall back to the SDK token helper only if the
+    // cached-session bridge is unavailable or returns no token.
+    if (typeof window.NPW_GET_JWT === 'function') {
+      try {
         const current = await window.NPW_GET_JWT();
         if (current) return current;
-      }
-    } catch (_) {}
-    return sessionStorage.getItem('npw_token') ||
-      localStorage.getItem('npw_token') ||
-      localStorage.getItem('accessToken') ||
-      localStorage.getItem('authToken') ||
-      localStorage.getItem('token');
+      } catch (_) {}
+    }
+    if (window.NPW_AUTH && typeof window.NPW_AUTH.getJWTToken === 'function') {
+      try {
+        const current = await window.NPW_AUTH.getJWTToken();
+        if (current) return current;
+      } catch (_) {}
+    }
+    // Never recover credentials from localStorage/sessionStorage. Only the
+    // authenticated Neon bridge may provide a token for server submission.
+    return null;
+  }
+
+  function userIdFromToken(jwt) {
+    try {
+      const parts = String(jwt || '').split('.');
+      if (parts.length !== 3) return null;
+      const encoded = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = encoded + '='.repeat((4 - encoded.length % 4) % 4);
+      const payload = JSON.parse(atob(padded));
+      return typeof payload.sub === 'string' && payload.sub.trim()
+        ? payload.sub.trim()
+        : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function message(text, kind) {
@@ -129,10 +151,22 @@
         const detail = document.createElement('span');
         detail.textContent = ' — ' + (
           report.status === 'sent' ? ((report.evidenceFiles || []).some(f => !f.uploaded) ? 'Report received; evidence photos still syncing' : 'Received by server') :
+          report.status === 'unbound' ? 'Saved offline — confirm the account that owns this report before it can be sent' :
           report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
-          'Pending upload' + (report.lastError ? ': ' + report.lastError : '')
+          report.ownerUserId ? ('Pending upload' + (report.lastError ? ': ' + report.lastError : '')) :
+          'Saved without account confirmation; it has not been uploaded'
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
         item.append(title, detail);
+        const legacyNeedsClaim = !report.ownerUserId &&
+          report.status === 'attention' &&
+          String(report.lastError || '').includes('older saved report has no account binding');
+        if (report.status === 'unbound' || legacyNeedsClaim) {
+          const claim = document.createElement('button');
+          claim.type = 'button';
+          claim.textContent = legacyNeedsClaim ? 'I created this report — confirm account' : 'Confirm my account and send';
+          claim.addEventListener('click', () => claimAndSync(report.clientReportId));
+          item.appendChild(claim);
+        }
         list.appendChild(item);
       });
     }).catch(error => message('Local offline storage is unavailable: ' + error.message, 'error'));
@@ -204,11 +238,25 @@
   };
 
   async function saveAndSend(payload, evidenceFiles) {
+    // Bind every offline record to the authenticated account at capture time.
+    // The JWT is never persisted; only its subject is stored as a local guard.
+    const captureJwt = await token();
+    let ownerUserId = userIdFromToken(captureJwt);
+    // When the device is offline the SDK may still know which member is signed
+    // in even if it cannot provide a usable JWT. Use only the SDK-managed
+    // cached session identity for local ownership; never persist a JWT.
+    if (!ownerUserId && typeof window.NPW_GET_CACHED_USER_ID === 'function') {
+      try { ownerUserId = await window.NPW_GET_CACHED_USER_ID(); } catch (_) {}
+    }
+    // If the SDK cannot identify the member while offline (for example,
+    // after a browser restart), preserve the report as an unbound local draft.
+    // It must never be silently attached to whichever account signs in later.
     const record = {
+      ownerUserId,
       clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
       evidenceFiles: (evidenceFiles || []).map(file => ({ uploadId: crypto.randomUUID(), filename: file.name, type: file.type, blob: file, uploaded: false })),
-      status: 'pending',
+      status: ownerUserId ? 'pending' : 'unbound',
       createdAt: new Date().toISOString(),
       lastError: null,
       serverReference: null
@@ -216,11 +264,15 @@
     await putReport(record);
     await renderQueue();
 
-    if (!navigator.onLine) {
-      message('Saved on this phone. NOT YET SENT to the command centre. It will upload when a connection returns.', 'info');
+    if (!ownerUserId) {
+      message('Saved on this phone, but not sent. When online, sign in and explicitly confirm which account owns this report; it will then submit automatically.', 'info');
       return;
     }
-    await syncOne(record);
+    if (!navigator.onLine) {
+      message('Saved on this phone. NOT YET SENT to the command centre. It will upload automatically when a connection returns under the same signed-in account.', 'info');
+      return;
+    }
+    await syncOne(record, captureJwt);
     await renderQueue();
     if (record.status === 'sent') {
       const waitingEvidence = (record.evidenceFiles || []).filter(file => !file.uploaded).length;
@@ -230,10 +282,61 @@
     }
   }
 
-  async function syncOne(record) {
+  async function claimAndSync(clientReportId) {
+    if (!navigator.onLine) {
+      message('Reconnect before confirming the account for this saved report.', 'info');
+      return;
+    }
+    const reports = await allReports();
+    const record = reports.find(item => item.clientReportId === clientReportId);
+    if (!record || record.ownerUserId) return;
+    const isLegacy = record.status === 'attention' &&
+      String(record.lastError || '').includes('older saved report has no account binding');
+    if (record.status !== 'unbound' && !isLegacy) return;
+    const warning = isLegacy
+      ? 'Older report: ' + (record.payload.title || 'Election incident') + '. Saved: ' + new Date(record.createdAt).toLocaleString() + '. This report has no saved account ID, so its original owner cannot be verified automatically. Only continue if you personally created this report and its evidence. It will be assigned to the account currently signed in and sent to the server. Do not claim another member’s report.'
+      : 'Confirm that this report and its evidence belong to the account currently signed in on this device. The report will be sent to the Naija Poll Watch server.';
+    if (!window.confirm(warning)) return;
     const jwt = await token();
-    if (!jwt) {
-      record.lastError = 'Sign in again to upload this saved report.';
+    const ownerUserId = userIdFromToken(jwt);
+    if (!jwt || !ownerUserId) {
+      message('Sign in successfully before confirming ownership of this saved report.', 'error');
+      return;
+    }
+    record.ownerUserId = ownerUserId;
+    record.status = 'pending';
+    record.lastError = null;
+    record.ownerConfirmedAt = new Date().toISOString();
+    if (isLegacy) {
+      record.legacyOwnerClaimConfirmed = true;
+      record.ownerClaimSource = 'explicit-user-confirmation';
+    }
+    await putReport(record);
+    await syncOne(record, jwt);
+    await renderQueue();
+    if (record.status === 'sent') {
+      message('Report received by the server. Reference: ' + (record.serverReference || 'check My Reports'), 'success');
+    } else {
+      message('Account confirmed. The report remains saved and will retry automatically: ' + (record.lastError || 'waiting for server confirmation.'), 'info');
+    }
+  }
+
+  async function syncOne(record, jwt) {
+    if (!record.ownerUserId) {
+      record.status = 'attention';
+      record.lastError = 'This older saved report has no account binding. It was not uploaded to avoid sending it under the wrong member account.';
+      await putReport(record);
+      return;
+    }
+    const currentUserId = userIdFromToken(jwt);
+    if (!jwt || !currentUserId) {
+      record.lastError = 'Secure sign-in is unavailable. This report remains on this device.';
+      record.status = 'pending';
+      await putReport(record);
+      return;
+    }
+    if (currentUserId !== record.ownerUserId) {
+      record.lastError = 'Account mismatch. Switch back to the account that created this report; it has not been uploaded.';
       record.status = 'pending';
       await putReport(record);
       return;
@@ -282,20 +385,21 @@
         const result = await response.json().catch(() => ({}));
         if (!response.ok || result.success === false) {
           record.lastError = 'Evidence upload pending: ' + (result.message || response.status);
+          scheduleEvidenceRetry(record);
           await putReport(record);
-          scheduleEvidenceRetry();
           return;
         }
         file.uploaded = true;
         file.uploadedAt = new Date().toISOString();
+        record.nextEvidenceRetryAt = null;
         // The server has confirmed receipt; release the local Blob to conserve device storage.
         file.blob = null;
         evidenceRetryAttempt = 0;
         await putReport(record);
       } catch (_) {
         record.lastError = 'Report received; evidence photo remains queued until connection returns.';
+        scheduleEvidenceRetry(record);
         await putReport(record);
-        scheduleEvidenceRetry();
         return;
       }
     }
@@ -303,7 +407,7 @@
       record.lastError = null;
       await putReport(record);
     } else {
-      scheduleEvidenceRetry();
+      scheduleEvidenceRetry(record);
     }
   }
 
@@ -321,8 +425,15 @@
       const reports = await allReports();
       const jwt = await token();
       for (const report of reports) {
-        if (report.status === 'pending') await syncOne(report);
-        else if (report.status === 'sent' && jwt) await syncEvidence(report, jwt);
+        if (report.status === 'pending' || report.status === 'attention') {
+          // Only an account-bound report may leave this device. Older
+          // unbound records are quarantined by syncOne, never auto-claimed.
+          if (report.status === 'pending') await syncOne(report, jwt);
+        } else if (report.status === 'sent' && jwt &&
+                   userIdFromToken(jwt) === report.ownerUserId &&
+                   (!report.nextEvidenceRetryAt || Date.now() >= report.nextEvidenceRetryAt)) {
+          await syncEvidence(report, jwt);
+        }
       }
       await renderQueue();
       const latest = await allReports();

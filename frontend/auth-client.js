@@ -20,11 +20,28 @@
 
             window.NPW_AUTH = neonAuth;
             window.NPW_GET_JWT = async function () {
+                // Force Neon Auth to refresh the signed API JWT. A cached session
+                // can otherwise contain an expired token that the API rejects.
                 const session = await neonAuth.adapter.getSession({
                     fetchOptions: { headers: { 'X-Force-Fetch': 'true' } }
                 });
                 return session && session.data && session.data.session
                     ? session.data.session.token || null
+                    : null;
+            };
+
+            // Expose only the user ID from the SDK-managed cached session.
+            // This is a local queue-binding hint, never an authorization token.
+            // The server still verifies a fresh/current JWT and binds the report
+            // to the authenticated request identity when synchronization occurs.
+            window.NPW_GET_CACHED_USER_ID = async function () {
+                const session = await neonAuth.adapter.getSession();
+                const data = session && session.data;
+                const user = data && data.session && data.session.user
+                    ? data.session.user
+                    : (data && data.user ? data.user : null);
+                return user && typeof user.id === 'string' && user.id.trim()
+                    ? user.id.trim()
                     : null;
             };
 

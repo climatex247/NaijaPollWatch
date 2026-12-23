@@ -26872,5 +26872,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     });
     return session?.data?.session?.token || null;
   };
+  // For offline draft ownership only: use the SDK's in-memory cached session.
+  // This is not a durable identity after browser restart and never stores a JWT.
+  window.NPW_GET_CACHED_USER_ID = async () => {
+    try {
+      const session = await neonAuth.adapter.getSession();
+      return session?.data?.session?.user?.id || session?.data?.user?.id || null;
+    } catch (_) {
+      return null;
+    }
+  };
   console.log("Naija Poll Watch authentication client initialized.");
 })();

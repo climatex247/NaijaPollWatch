@@ -146,10 +146,8 @@ async function token() {
         const value = await window.NPW_AUTH.getJWTToken();
         if (value) return value;
     }
-    for (const key of ['npw_token','accessToken','authToken','token']) {
-        const value = sessionStorage.getItem(key) || localStorage.getItem(key);
-        if (value) return value;
-    }
+    // Never fall back to browser storage: a stale token could belong to
+    // another member on a shared device. The Neon bridge is the only source.
     return null;
 }
 

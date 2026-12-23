@@ -252,8 +252,8 @@
           throw new Error('Login succeeded, but Neon Auth did not return a valid signed JWT. Please try again shortly.');
         }
 
-        sessionStorage.setItem('NPW_AUTH_TOKEN', token);
-        localStorage.setItem('NPW_AUTH_TOKEN', token);
+        // Keep the signed JWT in memory for this login flow only.
+        // API requests obtain fresh tokens from the Neon Auth SDK.
 
         const pending = localStorage.getItem('NPW_PENDING_PROFILE');
 

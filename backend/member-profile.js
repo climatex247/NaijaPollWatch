@@ -18,17 +18,15 @@ function generateMembershipId() {
     return `NPW-${year}-${randomBytes(6).toString('hex').toUpperCase()}`;
 }
 
-async function registerMemberProfileRoutes(app, getPool) {
-    const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
-
-    if (!jwksUrl) {
+async function createMemberAuthenticator({ jwksUrl, jwks, pool }) {
+    if (!jwks && !jwksUrl) {
         throw new Error('NEON_AUTH_JWKS_URL is missing');
     }
 
     const { createRemoteJWKSet, jwtVerify } = await import('jose');
-    const JWKS = createRemoteJWKSet(new URL(jwksUrl));
+    const JWKS = jwks || createRemoteJWKSet(new URL(jwksUrl));
 
-    async function authenticateMember(req, res, next) {
+    return async function authenticateMember(req, res, next) {
         try {
             const authorization = req.headers.authorization || '';
             const match = authorization.match(/^Bearer\s+(.+)$/i);
@@ -72,9 +70,15 @@ async function registerMemberProfileRoutes(app, getPool) {
                 message: 'Your session is invalid or expired. Please sign in again.'
             });
         }
-    }
+    };
+}
 
+async function registerMemberProfileRoutes(app, getPool) {
     const pool = getPool();
+    const authenticateMember = await createMemberAuthenticator({
+        jwksUrl: process.env.NEON_AUTH_JWKS_URL,
+        pool
+    });
 
     await pool.query(`
         CREATE TABLE IF NOT EXISTS public.member_profiles (
@@ -475,4 +479,4 @@ async function registerMemberProfileRoutes(app, getPool) {
     };
 }
 
-module.exports = { registerMemberProfileRoutes };
+module.exports = { registerMemberProfileRoutes, createMemberAuthenticator };
