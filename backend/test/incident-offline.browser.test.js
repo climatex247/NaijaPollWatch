@@ -173,6 +173,51 @@ test('offline incident photo remains queued after failed upload and syncs after 
   assert.equal(reportPosts, 1, 'the report itself must not be duplicated on evidence retry');
   assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once; observed paths: ' + evidenceRequestPaths.join(', '));
   assert.deepEqual(evidenceRequestPaths, ['/api/incidents/NPW-OFFLINE-TEST/evidence', '/api/incidents/NPW-OFFLINE-TEST/evidence']);
+
+  // After a browser restart, the SDK may have no cached identity. The report
+  // must still be saved locally, remain unbound, and wait for explicit claim.
+  await context.setOffline(true);
+  await page.evaluate(() => { window.__npwTestJwt = null; window.__npwTestCachedUserId = null; });
+  await page.selectOption('#incidentType', 'other');
+  await page.fill('#title', 'Unbound offline draft test');
+  await page.fill('#description', 'This draft must wait for explicit account confirmation.');
+  await page.fill('#occurredAt', '2026-12-19T09:15');
+  await page.locator('#submitButton').click();
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return records.length === 2 && records.some(record => record.status === 'unbound' && !record.ownerUserId);
+  });
+  assert.equal(reportPosts, 1, 'an unbound draft must not upload automatically');
+
+  await context.setOffline(false);
+  await page.evaluate(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-B'; }, memberBToken);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(300);
+  assert.equal(reportPosts, 1, 'reconnection alone must not claim or upload an unbound draft');
+  await page.getByRole('button', { name:'Confirm my account and send' }).click();
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return records.length === 2 && records.some(record => record.status === 'sent' && record.ownerUserId === 'member-B' && record.ownerConfirmedAt);
+  });
+  assert.equal(reportPosts, 2, 'explicit owner confirmation should submit the unbound report once');
   assert.deepEqual(pageErrors, []);
   await context.close();
 });
