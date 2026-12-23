@@ -151,11 +151,19 @@
         const detail = document.createElement('span');
         detail.textContent = ' — ' + (
           report.status === 'sent' ? ((report.evidenceFiles || []).some(f => !f.uploaded) ? 'Report received; evidence photos still syncing' : 'Received by server') :
+          report.status === 'unbound' ? 'Saved offline — confirm the account that owns this report before it can be sent' :
           report.status === 'attention' ? 'Needs your attention: ' + (report.lastError || 'check report') :
           report.ownerUserId ? ('Pending upload' + (report.lastError ? ': ' + report.lastError : '')) :
-          'Saved before account binding; sign in with the original account and contact support before upload'
+          'Saved without account confirmation; it has not been uploaded'
         ) + ' · ' + new Date(report.createdAt).toLocaleString();
         item.append(title, detail);
+        if (report.status === 'unbound') {
+          const claim = document.createElement('button');
+          claim.type = 'button';
+          claim.textContent = 'Confirm my account and send';
+          claim.addEventListener('click', () => claimAndSync(report.clientReportId));
+          item.appendChild(claim);
+        }
         list.appendChild(item);
       });
     }).catch(error => message('Local offline storage is unavailable: ' + error.message, 'error'));
@@ -237,15 +245,15 @@
     if (!ownerUserId && typeof window.NPW_GET_CACHED_USER_ID === 'function') {
       try { ownerUserId = await window.NPW_GET_CACHED_USER_ID(); } catch (_) {}
     }
-    if (!ownerUserId) {
-      throw new Error('Your saved sign-in identity is unavailable. Reconnect and sign in before saving this report so it can be safely linked to your account.');
-    }
+    // If the SDK cannot identify the member while offline (for example,
+    // after a browser restart), preserve the report as an unbound local draft.
+    // It must never be silently attached to whichever account signs in later.
     const record = {
       ownerUserId,
       clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
       evidenceFiles: (evidenceFiles || []).map(file => ({ uploadId: crypto.randomUUID(), filename: file.name, type: file.type, blob: file, uploaded: false })),
-      status: 'pending',
+      status: ownerUserId ? 'pending' : 'unbound',
       createdAt: new Date().toISOString(),
       lastError: null,
       serverReference: null
@@ -253,8 +261,12 @@
     await putReport(record);
     await renderQueue();
 
+    if (!ownerUserId) {
+      message('Saved on this phone, but not sent. When online, sign in and explicitly confirm which account owns this report; it will then submit automatically.', 'info');
+      return;
+    }
     if (!navigator.onLine) {
-      message('Saved on this phone. NOT YET SENT to the command centre. It will upload when a connection returns.', 'info');
+      message('Saved on this phone. NOT YET SENT to the command centre. It will upload automatically when a connection returns under the same signed-in account.', 'info');
       return;
     }
     await syncOne(record, captureJwt);
@@ -264,6 +276,36 @@
       message('Report received by the Naija Poll Watch server. Reference: ' + (record.serverReference || 'check My Reports') + (waitingEvidence ? '. ' + waitingEvidence + ' evidence photo(s) still awaiting upload.' : ''), waitingEvidence ? 'info' : 'success');
     } else {
       message('Report saved on this phone but not yet received by the command centre. ' + (record.lastError || 'It will retry when a connection is available.'), 'info');
+    }
+  }
+
+  async function claimAndSync(clientReportId) {
+    if (!navigator.onLine) {
+      message('Reconnect before confirming the account for this saved report.', 'info');
+      return;
+    }
+    const confirmed = window.confirm('Confirm that this report and its evidence belong to the account currently signed in on this device. The report will be sent to the Naija Poll Watch server.');
+    if (!confirmed) return;
+    const jwt = await token();
+    const ownerUserId = userIdFromToken(jwt);
+    if (!jwt || !ownerUserId) {
+      message('Sign in successfully before confirming ownership of this saved report.', 'error');
+      return;
+    }
+    const reports = await allReports();
+    const record = reports.find(item => item.clientReportId === clientReportId);
+    if (!record || record.status !== 'unbound' || record.ownerUserId) return;
+    record.ownerUserId = ownerUserId;
+    record.status = 'pending';
+    record.lastError = null;
+    record.ownerConfirmedAt = new Date().toISOString();
+    await putReport(record);
+    await syncOne(record, jwt);
+    await renderQueue();
+    if (record.status === 'sent') {
+      message('Report received by the server. Reference: ' + (record.serverReference || 'check My Reports'), 'success');
+    } else {
+      message('Account confirmed. The report remains saved and will retry automatically: ' + (record.lastError || 'waiting for server confirmation.'), 'info');
     }
   }
 
