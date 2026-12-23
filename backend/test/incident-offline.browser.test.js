@@ -250,3 +250,102 @@ test('offline incident photo remains queued after failed upload and syncs after 
   assert.deepEqual(pageErrors, []);
   await context.close();
 });
+
+
+test('real browser restart preserves the offline report in IndexedDB', async t => {
+  const os = require('node:os');
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'npw-offline-profile-'));
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/auth-client.js') {
+      res.writeHead(200, { 'content-type':'text/javascript' });
+      return res.end("window.NPW_AUTH_READY=Promise.resolve();window.NPW_AUTH={getJWTToken:async()=>null};window.NPW_GET_CACHED_USER_ID=async()=>null;");
+    }
+    if (pathname === '/assets/js/npw-gps.js' || pathname === '/assets/js/npw-i18n.js' || pathname === '/assets/js/i18n/en.js') {
+      res.writeHead(200, { 'content-type':'text/javascript' });
+      return res.end('');
+    }
+    const safePath = path.resolve(root, '.' + decodeURIComponent(pathname));
+    if (!safePath.startsWith(root + path.sep) && safePath !== root) {
+      res.writeHead(403); return res.end('Forbidden');
+    }
+    fs.readFile(safePath, (error, data) => {
+      if (error) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'content-type':mime[path.extname(safePath)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let context;
+  const configureRoutes = async browserContext => {
+    await browserContext.route('**/api/**', async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/geo/states') {
+        return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true,states:[]}) });
+      }
+      if (url.pathname === '/api/incidents/my-reports') {
+        return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true,incidents:[]}) });
+      }
+      return route.fulfill({ status:200, contentType:'application/json', body:JSON.stringify({success:true}) });
+    });
+  };
+  t.after(async () => {
+    if (context) await context.close().catch(() => {});
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(profileDir, { recursive:true, force:true });
+  });
+
+  context = await chromium.launchPersistentContext(profileDir, { headless:true, serviceWorkers:'block' });
+  await configureRoutes(context);
+  let page = await context.newPage();
+  await page.goto(origin + '/incidents.html');
+  await page.waitForSelector('#incidentForm');
+  await context.setOffline(true);
+  await page.selectOption('#incidentType', 'other');
+  await page.fill('#title', 'Restart persistence verification');
+  await page.fill('#description', 'A locally saved report must survive closing and reopening the browser.');
+  await page.fill('#occurredAt', '2026-12-23T08:00');
+  await page.locator('#submitButton').click();
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return records.length === 1 && records[0].status === 'unbound' && records[0].payload.title === 'Restart persistence verification';
+  });
+
+  // Close the entire persistent browser context (not just the tab), then
+  // launch a fresh context against the same on-disk browser profile.
+  await context.close();
+  context = null;
+  context = await chromium.launchPersistentContext(profileDir, { headless:true, serviceWorkers:'block' });
+  await configureRoutes(context);
+  page = await context.newPage();
+  await page.goto(origin + '/incidents.html');
+  await page.waitForSelector('#npwQueueList');
+  await page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return records.length === 1 &&
+      records[0].status === 'unbound' &&
+      records[0].payload.title === 'Restart persistence verification' &&
+      !records[0].ownerUserId;
+  });
+  assert.match(await page.locator('#npwQueueList').innerText(), /Restart persistence verification/);
+  assert.match(await page.locator('#npwQueueList').innerText(), /confirm the account/);
+});
