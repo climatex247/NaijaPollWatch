@@ -77,7 +77,17 @@ test('offline incident photo remains queued after failed upload and syncs after 
   const page = await context.newPage();
   await page.addInitScript(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-A'; }, memberAToken);
   const pageErrors = [];
+  const postDiagnostics = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('request', request => {
+    if (request.method() === 'POST') postDiagnostics.push({event:'request',url:request.url()});
+  });
+  page.on('requestfailed', request => {
+    if (request.method() === 'POST') postDiagnostics.push({event:'failed',url:request.url(),error:request.failure()?.errorText || 'unknown'});
+  });
+  page.on('response', response => {
+    if (response.request().method() === 'POST') postDiagnostics.push({event:'response',url:response.url(),status:response.status()});
+  });
   await page.goto(origin + '/incidents.html');
   await page.waitForSelector('#incidentForm');
   await context.setOffline(true);
@@ -223,8 +233,20 @@ test('offline incident photo remains queued after failed upload and syncs after 
     });
     return records.length === 2 && records.some(record => ['sent','attention'].includes(record.status) && record.ownerUserId === 'member-B' && record.ownerConfirmedAt);
   });
+  const afterClaim = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('NPWIncidentOutbox', 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return new Promise((resolve, reject) => {
+      const request = db.transaction('reports', 'readonly').objectStore('reports').getAll();
+      request.onsuccess = () => resolve(request.result.map(record => ({status:record.status,ownerUserId:record.ownerUserId,lastError:record.lastError,serverReference:record.serverReference,ownerConfirmedAt:record.ownerConfirmedAt})));
+      request.onerror = () => reject(request.error);
+    });
+  });
   assert.deepEqual(unexpectedPostRequests, [], 'no unexpected API POST should be treated as a successful incident submission');
-  assert.equal(reportPosts, 2, 'explicit owner confirmation should submit the unbound report once');
+  assert.equal(reportPosts, 2, 'explicit owner confirmation should submit the unbound report once; records=' + JSON.stringify(afterClaim) + '; browser POST diagnostics=' + JSON.stringify(postDiagnostics));
   assert.deepEqual(pageErrors, []);
   await context.close();
 });
