@@ -29,7 +29,7 @@ async function createMemberAuthenticator({ jwksUrl, jwks, pool }) {
     return async function authenticateMember(req, res, next) {
         try {
             const authorization = req.headers.authorization || '';
-            const match = authorization.match(/^Bearer\\s+(.+)$/i);
+            const match = authorization.match(/^Bearer\s+(.+)$/i);
 
             if (!match) {
                 return res.status(401).json({
