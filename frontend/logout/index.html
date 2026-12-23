@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073b78">
+  <title>Sign Out | Naija Poll Watch</title>
+  <link rel="stylesheet" href="/assets/css/auth.css">
+  <link rel="stylesheet" href="/assets/css/npw-brand.css?v=4">
+</head>
+<body>
+  <header class="auth-header">
+    <h1>NAIJA POLL WATCH</h1>
+    <p>COUNT IT, CHECK AND CONFIRM VOTE.</p>
+  </header>
+  <main class="auth-container">
+    <h2>Signing out</h2>
+    <p id="logoutMessage" role="status" aria-live="polite">Closing your authenticated session securely…</p>
+    <p><a href="/login/">Go to member sign in</a></p>
+  </main>
+  <script src="/assets/auth-client.js"></script>
+  <script>
+    (async function () {
+      const message = document.getElementById('logoutMessage');
+      try {
+        if (window.NPW_AUTH_READY) {
+          await window.NPW_AUTH_READY;
+        }
+        if (!window.NPW_AUTH || typeof window.NPW_AUTH.signOut !== 'function') {
+          throw new Error('The authentication service is unavailable. Please reconnect and retry sign out.');
+        }
+        const result = await window.NPW_AUTH.signOut();
+        if (result && result.error) throw result.error;
+        message.textContent = 'You are signed out. Your saved offline reports have been kept on this device.';
+      } catch (error) {
+        message.textContent = error && error.message
+          ? error.message
+          : 'Sign out could not be confirmed. Please reconnect and try again.';
+        return;
+      } finally {
+        // Remove legacy application token copies. Never delete the offline
+        // incident outbox: its owner binding prevents another account syncing it.
+        try {
+          localStorage.removeItem('NPW_AUTH_TOKEN');
+          sessionStorage.removeItem('NPW_AUTH_TOKEN');
+          sessionStorage.removeItem('NPW_MEMBERSHIP_ID');
+        } catch (_) {}
+      }
+      setTimeout(function () { window.location.replace('/login/'); }, 900);
+    })();
+  </script>
+</body>
+</html>
