@@ -20,7 +20,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/auth-client.js') {
       res.writeHead(200, { 'content-type':'text/javascript' });
-      return res.end("window.NPW_AUTH_READY=Promise.resolve();window.NPW_AUTH={getJWTToken:async()=> window.__npwTestJwt};");
+      return res.end("window.NPW_AUTH_READY=Promise.resolve();window.NPW_AUTH={getJWTToken:async()=> window.__npwTestJwt};window.NPW_GET_CACHED_USER_ID=async()=>window.__npwTestCachedUserId||null;");
     }
     if (pathname === '/assets/js/npw-gps.js' || pathname === '/assets/js/npw-i18n.js' || pathname === '/assets/js/i18n/en.js') {
       res.writeHead(200, { 'content-type':'text/javascript' });
@@ -70,12 +70,15 @@ test('offline incident photo remains queued after failed upload and syncs after 
   });
 
   const page = await context.newPage();
-  await page.addInitScript(token => { window.__npwTestJwt = token; }, memberAToken);
+  await page.addInitScript(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-A'; }, memberAToken);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(origin + '/incidents.html');
   await page.waitForSelector('#incidentForm');
   await context.setOffline(true);
+  // Simulate the SDK retaining the signed-in member identity while no JWT
+  // can be obtained for a network request.
+  await page.evaluate(() => { window.__npwTestJwt = null; });
   await page.selectOption('#incidentType', 'other');
   await page.fill('#title', 'Offline evidence test');
   await page.fill('#description', 'Testing safe offline evidence queue.');
@@ -101,7 +104,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
   });
 
   // Switching accounts while offline must not transfer the queued report.
-  await page.evaluate(token => { window.__npwTestJwt = token; }, memberBToken);
+  await page.evaluate(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-B'; }, memberBToken);
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForFunction(async () => {
@@ -123,7 +126,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
   assert.equal(reportPosts, 0, 'Member B must not upload Member A report');
 
   // Returning to the originating account permits the report and evidence sync.
-  await page.evaluate(token => { window.__npwTestJwt = token; }, memberAToken);
+  await page.evaluate(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-A'; }, memberAToken);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
