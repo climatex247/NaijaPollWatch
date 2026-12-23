@@ -163,7 +163,7 @@
         if (report.status === 'unbound' || legacyNeedsClaim) {
           const claim = document.createElement('button');
           claim.type = 'button';
-          claim.textContent = legacyNeedsClaim ? 'Review old report and confirm ownership' : 'Confirm my account and send';
+          claim.textContent = legacyNeedsClaim ? 'I created this report — confirm account' : 'Confirm my account and send';
           claim.addEventListener('click', () => claimAndSync(report.clientReportId));
           item.appendChild(claim);
         }
@@ -294,7 +294,7 @@
       String(record.lastError || '').includes('older saved report has no account binding');
     if (record.status !== 'unbound' && !isLegacy) return;
     const warning = isLegacy
-      ? 'This older report has no saved account ID, so its original owner cannot be verified automatically. Only continue if you personally created this report and its evidence. It will be assigned to the account currently signed in and sent to the server. Do not claim another member’s report.'
+      ? 'Older report: ' + (record.payload.title || 'Election incident') + '. Saved: ' + new Date(record.createdAt).toLocaleString() + '. This report has no saved account ID, so its original owner cannot be verified automatically. Only continue if you personally created this report and its evidence. It will be assigned to the account currently signed in and sent to the server. Do not claim another member’s report.'
       : 'Confirm that this report and its evidence belong to the account currently signed in on this device. The report will be sent to the Naija Poll Watch server.';
     if (!window.confirm(warning)) return;
     const jwt = await token();
