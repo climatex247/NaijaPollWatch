@@ -203,6 +203,7 @@ test('offline incident photo remains queued after failed upload and syncs after 
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForTimeout(300);
   assert.equal(reportPosts, 1, 'reconnection alone must not claim or upload an unbound draft');
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name:'Confirm my account and send' }).click();
   await page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
