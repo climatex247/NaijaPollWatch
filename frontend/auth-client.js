@@ -20,11 +20,11 @@
 
             window.NPW_AUTH = neonAuth;
             window.NPW_GET_JWT = async function () {
-                // Read the SDK's current session without forcing a network refresh.
-                // This lets an already-authenticated member retain an identity
-                // token for local offline report ownership when the device is
-                // temporarily disconnected. The API still verifies every JWT.
-                const session = await neonAuth.adapter.getSession();
+                // Force Neon Auth to refresh the signed API JWT. A cached session
+                // can otherwise contain an expired token that the API rejects.
+                const session = await neonAuth.adapter.getSession({
+                    fetchOptions: { headers: { 'X-Force-Fetch': 'true' } }
+                });
                 return session && session.data && session.data.session
                     ? session.data.session.token || null
                     : null;
