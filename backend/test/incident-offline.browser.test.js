@@ -70,7 +70,6 @@ test('offline incident photo remains queued after failed upload and syncs after 
   });
 
   const page = await context.newPage();
-  await page.exposeFunction('__npwGetEvidenceAttempts', () => evidenceAttempts);
   await page.addInitScript(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-A'; }, memberAToken);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -149,8 +148,17 @@ test('offline incident photo remains queued after failed upload and syncs after 
 
   // A temporary evidence failure must retry automatically while the app is open.
   // The first retry uses the outbox's bounded exponential backoff (15 seconds).
-  // Wait for a real second HTTP request, not merely a local queue-state change.
-  await page.waitForFunction(async () => await window.__npwGetEvidenceAttempts() >= 2, null, { timeout:25000 });
+  // Poll from Node so the assertion observes the server-side route handler's
+  // actual request count, independent of browser polling or page-local state.
+  const retryDeadline = Date.now() + 25000;
+  while (evidenceAttempts < 2 && Date.now() < retryDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(
+    evidenceAttempts,
+    2,
+    'the evidence endpoint must receive a second automatic request within 25 seconds; observed: ' + evidenceRequestPaths.join(', ')
+  );
   await page.waitForFunction(async () => {
     const db = await new Promise(resolve => {
       const request = indexedDB.open('NPWIncidentOutbox', 2);
