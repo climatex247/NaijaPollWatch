@@ -12,6 +12,7 @@ const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; chars
 
 test('offline incident photo remains queued after failed upload and syncs after reconnect', async t => {
   let evidenceAttempts = 0;
+  const evidenceRequestPaths = [];
   let reportPosts = 0;
   const memberAToken = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({sub:'member-A'})).toString('base64url') + '.test';
   const memberBToken = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({sub:'member-B'})).toString('base64url') + '.test';
@@ -57,8 +58,9 @@ test('offline incident photo remains queued after failed upload and syncs after 
       reportPosts++;
       return route.fulfill({ status:201, contentType:'application/json', body:JSON.stringify({success:true,incident:{incident_reference:'NPW-OFFLINE-TEST'}}) });
     }
-    if (url.pathname === '/api/incidents/NPW-OFFLINE-TEST/evidence' && method === 'POST') {
+    if (url.pathname.startsWith('/api/incidents/') && url.pathname.endsWith('/evidence') && method === 'POST') {
       evidenceAttempts++;
+      evidenceRequestPaths.push(url.pathname);
       if (evidenceAttempts === 1) {
         return route.fulfill({ status:503, contentType:'application/json', body:JSON.stringify({success:false,message:'Temporary storage outage'}) });
       }
@@ -155,7 +157,8 @@ test('offline incident photo remains queued after failed upload and syncs after 
     return records.length === 1 && records[0].evidenceFiles?.[0]?.uploaded === true && records[0].evidenceFiles[0].blob === null;
   }, null, { timeout:25000 });
   assert.equal(reportPosts, 1, 'the report itself must not be duplicated on evidence retry');
-  assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once');
+  assert.equal(evidenceAttempts, 2, 'the evidence upload should be retried exactly once; observed paths: ' + evidenceRequestPaths.join(', '));
+  assert.deepEqual(evidenceRequestPaths, ['/api/incidents/NPW-OFFLINE-TEST/evidence', '/api/incidents/NPW-OFFLINE-TEST/evidence']);
   assert.deepEqual(pageErrors, []);
   await context.close();
 });
