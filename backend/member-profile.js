@@ -18,7 +18,6 @@ function generateMembershipId() {
     return `NPW-${year}-${randomBytes(6).toString('hex').toUpperCase()}`;
 }
 
-async function registerMemberProfileRoutes(app, getPool) {
 async function createMemberAuthenticator({ jwksUrl, jwks, pool }) {
     if (!jwks && !jwksUrl) {
         throw new Error('NEON_AUTH_JWKS_URL is missing');
@@ -80,8 +79,6 @@ async function registerMemberProfileRoutes(app, getPool) {
         jwksUrl: process.env.NEON_AUTH_JWKS_URL,
         pool
     });
-
-    const pool = getPool();
 
     await pool.query(`
         CREATE TABLE IF NOT EXISTS public.member_profiles (
