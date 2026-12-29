@@ -8,7 +8,6 @@ const APP_FILES = [
     '/incidents.html',
     '/menu/',
     '/observations.html',
-    '/observations.html',
     '/auth-client.js',
     '/assets/auth-client.js',
     '/assets/js/npw-gps.js',
