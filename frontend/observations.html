@@ -338,6 +338,8 @@ $('gpsButton').addEventListener('click', async () => {
         const position = await window.NPW_GPS.getCurrentPosition();
         latitude = position.latitude;
         longitude = position.longitude;
+        window.NPW_OBSERVATION_LATITUDE = latitude;
+        window.NPW_OBSERVATION_LONGITUDE = longitude;
         showGpsMap(latitude, longitude);
 
         $('gpsStatus').textContent =
@@ -345,6 +347,8 @@ $('gpsButton').addEventListener('click', async () => {
     } catch (error) {
         latitude = null;
         longitude = null;
+        window.NPW_OBSERVATION_LATITUDE = null;
+        window.NPW_OBSERVATION_LONGITUDE = null;
         $('gpsStatus').textContent =
             t('gps_failed', {error: error.message});
     } finally {
@@ -461,5 +465,6 @@ $('loadReports').addEventListener('click',loadReports);
 loadStates();
 })();
 </script>
+<script src="/assets/js/npw-observation-offline.js"></script>
 </body>
 </html>
