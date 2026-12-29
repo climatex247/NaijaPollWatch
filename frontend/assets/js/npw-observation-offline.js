@@ -59,6 +59,14 @@
       localStorage.getItem('token');
   }
 
+  function jwtSubject(jwt) {
+    try {
+      const part = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '=')));
+      return String(claims.sub || claims.userId || claims.user_id || '');
+    } catch (_) { return ''; }
+  }
+
   function panel() {
     let box = document.getElementById('npwObservationOffline');
     if (box) return box;
@@ -140,8 +148,22 @@
         await render();
         return;
       }
+      const currentOwner = jwtSubject(jwt);
+      if (!currentOwner) {
+        status('Could not verify the signed-in account. Saved observations were kept on this phone and not uploaded.');
+        return;
+      }
       const records = await all();
-      for (const record of records) if (record.status === 'pending') await send(record, jwt);
+      for (const record of records) {
+        if (record.ownerSub && record.ownerSub !== currentOwner) continue;
+        if (!record.ownerSub) {
+          record.status = 'attention';
+          record.lastError = 'Account ownership could not be confirmed. Sign in with the original account or contact support.';
+          await save(record);
+          continue;
+        }
+        if (record.status === 'pending') await send(record, jwt);
+      }
       await render();
       const latest = await all();
       const sent = latest.filter(x => x.status === 'sent').length;
@@ -204,8 +226,11 @@
       button.disabled = true;
       try {
         const payload = payloadFromForm();
+        const jwt = await getToken();
+        const ownerSub = jwt ? jwtSubject(jwt) : '';
         const record = {
           clientReportId: crypto.randomUUID(),
+          ownerSub,
           payload,
           status: 'pending',
           createdAt: new Date().toISOString(),
