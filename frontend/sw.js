@@ -1,15 +1,18 @@
 'use strict';
 
-const CACHE_NAME = 'npw-shell-v3';
+const CACHE_NAME = 'npw-shell-v4';
 
 const APP_FILES = [
     '/',
     '/index.html',
     '/incidents.html',
+    '/menu/',
+    '/observations.html',
     '/observations.html',
     '/auth-client.js',
     '/assets/auth-client.js',
     '/assets/js/npw-gps.js',
+    '/assets/js/npw-api.js',
     '/assets/js/npw-i18n.js',
     '/assets/js/npw-offline.js',
     '/assets/js/npw-incident-offline.js',
