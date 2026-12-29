@@ -15,6 +15,7 @@ const APP_FILES = [
     '/assets/js/npw-i18n.js',
     '/assets/js/npw-offline.js',
     '/assets/js/npw-incident-offline.js',
+    '/assets/js/npw-observation-offline.js',
     '/assets/js/i18n/en.js'
 ];
 
