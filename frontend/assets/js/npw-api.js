@@ -6,7 +6,9 @@
       (sessionStorage.getItem('NPW_AUTH_TOKEN') ||
        localStorage.getItem('NPW_AUTH_TOKEN'));
 
-    if ((!token || forceRefresh) && typeof window.NPW_GET_JWT === 'function') {
+    // Ask Neon Auth for its current token on each request. Cached JWTs can expire
+    // while a member keeps the dashboard open for a long field shift.
+    if (typeof window.NPW_GET_JWT === 'function') {
       try {
         const fresh = await window.NPW_GET_JWT();
         if (fresh && fresh.split('.').length === 3) {
