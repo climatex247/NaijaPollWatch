@@ -238,38 +238,64 @@
   };
 
   async function saveAndSend(payload, evidenceFiles) {
-    // Bind every offline record to the authenticated account at capture time.
-    // The JWT is never persisted; only its subject is stored as a local guard.
-    const captureJwt = await token();
-    let ownerUserId = userIdFromToken(captureJwt);
-    // When the device is offline the SDK may still know which member is signed
-    // in even if it cannot provide a usable JWT. Use only the SDK-managed
-    // cached session identity for local ownership; never persist a JWT.
-    if (!ownerUserId && typeof window.NPW_GET_CACHED_USER_ID === 'function') {
-      try { ownerUserId = await window.NPW_GET_CACHED_USER_ID(); } catch (_) {}
-    }
-    // If the SDK cannot identify the member while offline (for example,
-    // after a browser restart), preserve the report as an unbound local draft.
-    // It must never be silently attached to whichever account signs in later.
+    // Persist the complete report and evidence before waiting for Neon Auth.
+    // A stalled SDK import/session request must never block local capture.
     const record = {
-      ownerUserId,
+      ownerUserId: null,
       clientReportId: (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, ch => (ch ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> ch / 4).toString(16))),
       payload,
       evidenceFiles: (evidenceFiles || []).map(file => ({ uploadId: crypto.randomUUID(), filename: file.name, type: file.type, blob: file, uploaded: false })),
-      status: ownerUserId ? 'pending' : 'unbound',
+      status: 'unbound',
       createdAt: new Date().toISOString(),
       lastError: null,
       serverReference: null
     };
     await putReport(record);
     await renderQueue();
+    message('Saved securely in this browser. Checking the signed-in account before any upload; it has not yet been sent.', 'info');
 
-    if (!ownerUserId) {
-      message('Saved on this phone, but not sent. When online, sign in and explicitly confirm which account owns this report; it will then submit automatically.', 'info');
+    // Resolve identity only after the durable local write. Bound the wait so a
+    // never-settling auth-ready promise cannot trap the submit button or form.
+    let captureJwt = null;
+    let ownerUserId = null;
+    let identityTimedOut = false;
+    let timeoutId;
+    const timeout = new Promise(resolve => {
+      timeoutId = setTimeout(() => {
+        identityTimedOut = true;
+        resolve(null);
+      }, 2500);
+    });
+    const identity = (async () => {
+      const jwt = await token();
+      let userId = userIdFromToken(jwt);
+      if (!userId && typeof window.NPW_GET_CACHED_USER_ID === 'function') {
+        try { userId = await window.NPW_GET_CACHED_USER_ID(); } catch (_) {}
+      }
+      return userId ? { jwt, userId } : null;
+    })().catch(() => null);
+    const resolved = await Promise.race([identity, timeout]);
+    clearTimeout(timeoutId);
+
+    if (resolved && resolved.userId) {
+      captureJwt = resolved.jwt;
+      ownerUserId = resolved.userId;
+      record.ownerUserId = ownerUserId;
+      record.status = 'pending';
+      await putReport(record);
+    } else {
+      record.status = 'unbound';
+      record.lastError = identityTimedOut
+        ? 'Authentication took too long. Saved locally; confirm the account before sending.'
+        : 'No signed-in account could be verified. Confirm the account before sending.';
+      await putReport(record);
+      await renderQueue();
+      message('Saved on this phone, but NOT SENT. Authentication did not confirm the report owner. Sign in with the account that created it and explicitly confirm ownership before upload.', 'info');
       return;
     }
+
     if (!navigator.onLine) {
-      message('Saved on this phone. NOT YET SENT to the command centre. It will upload automatically when a connection returns under the same signed-in account.', 'info');
+      message('Saved on this phone. NOT YET SENT to the command centre. It will upload when connection returns under the same signed-in account.', 'info');
       return;
     }
     await syncOne(record, captureJwt);
