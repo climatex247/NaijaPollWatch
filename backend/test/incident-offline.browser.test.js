@@ -192,7 +192,12 @@ test('offline incident photo remains queued after failed upload and syncs after 
   // After a browser restart, the SDK may have no cached identity. The report
   // must still be saved locally, remain unbound, and wait for explicit claim.
   await context.setOffline(true);
-  await page.evaluate(() => { window.__npwTestJwt = null; window.__npwTestCachedUserId = null; });
+  await page.evaluate(() => {
+    window.__npwTestJwt = null;
+    window.__npwTestCachedUserId = null;
+    // Simulate an auth SDK initialization promise that never settles.
+    window.NPW_AUTH_READY = new Promise(() => {});
+  });
   await page.selectOption('#incidentType', 'other');
   await page.fill('#title', 'Unbound offline draft test');
   await page.fill('#description', 'This draft must wait for explicit account confirmation.');
@@ -212,7 +217,10 @@ test('offline incident photo remains queued after failed upload and syncs after 
     return records.length === 2 && records.some(record => record.status === 'unbound' && !record.ownerUserId);
   });
   assert.equal(reportPosts, 1, 'an unbound draft must not upload automatically');
+  assert.equal(await page.locator('#submitButton').isDisabled(), false, 'auth initialization must not leave the submit button stuck');
 
+  // Restore auth readiness so the explicit ownership confirmation can proceed.
+  await page.evaluate(() => { window.NPW_AUTH_READY = Promise.resolve(); });
   await context.setOffline(false);
   await page.evaluate(token => { window.__npwTestJwt = token; window.__npwTestCachedUserId = 'member-B'; }, memberBToken);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
